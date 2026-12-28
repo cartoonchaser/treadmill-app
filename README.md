@@ -1,14 +1,15 @@
 # Trailpad
-Walking pad app for the UREVO Strol 2S Pro. Treadmill control is untested.
+A walking app for the UREVO Strol 2S Pro, as a website and an Android app.
 
-## Put it online
-1. Create a GitHub repository and upload all these files.
-2. Repository Settings > Pages > Deploy from a branch > main, root.
+## Update it
+Upload changed files to this repository. The website updates in a few minutes, and the Android app shows the same pages, so it updates too.
+`config.js` holds the Firebase settings. Keep it.
 
-## Turn on sync and family
-1. In the Firebase console create a project and add a Web app. Paste its config into config.js.
-2. Authentication > Sign-in method: enable Google.
-3. Authentication > Settings > Authorized domains: add YOURNAME.github.io
-4. Create a Firestore database, then paste firestore.rules into its Rules tab and publish.
+## Android app
+GitHub builds the app whenever something in `android/` changes. Follow it under **Actions**.
+Download: `https://github.com/cartoonchaser/treadmill-app/releases/latest/download/Trailpad.apk`
 
-The Firebase web config is meant to be public; the rules protect the data. Never commit other secrets. Enter the YouTube key in the app.
+The app adds Bluetooth, Health Connect (saves walks, reads steps) and speech. It is signed with the key in `android/app/trailpad.p12`, which is public here. That is fine for a personal app, so only install builds from this repository.
+
+## Sign-in
+Firebase Authentication needs Email/Password enabled. Database rules are in `firestore.rules`.

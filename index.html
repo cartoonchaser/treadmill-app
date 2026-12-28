@@ -57,11 +57,15 @@ svg.i{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-l
 #scenes .im{display:block;width:128px;height:196px;border-radius:16px;background:var(--fill) center/cover;margin-bottom:6px}
 #scenes .on .im{outline:3px solid var(--tint);outline-offset:2px}
 .step{display:flex;align-items:center;gap:6px}.step button{width:44px;height:44px;border-radius:50%;background:var(--fill);font-size:24px;line-height:1;font-weight:500}.step b{min-width:74px;text-align:center;font-weight:600}
+#scenes .none{display:grid;place-items:center;background:#17352a;color:#fff}#scenes .none svg{width:40px;height:40px}
+.sw{appearance:none;width:52px;height:32px;border-radius:16px;background:var(--line);position:relative;margin:0;flex:none;cursor:pointer;transition:background .15s}.sw::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgb(0 0 0/.3);transition:left .15s}.sw:checked{background:var(--tint)}.sw:checked::after{left:23px}
+.icons{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.icons button{border-radius:12px;padding:4px;background:var(--fill)}.icons svg{width:100%;display:block}.icons .on{outline:3px solid var(--tint)}
+.sz{font-size:15px;font-weight:600;color:var(--mute);margin:18px 0 8px}.sz:first-child{margin-top:0}.snack .edit{color:var(--mute);font-size:13px;min-height:28px;text-decoration:underline}
 /* camp */
 .snacks{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.snack{background:var(--card);border-radius:18px;padding:12px 8px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:13px;line-height:1.3}
 .snack svg{width:64px;height:64px}.snack .pill{margin-top:auto;width:100%;padding:0 6px}.snack.locked svg{filter:grayscale(1);opacity:.35}
-#road{display:flex;overflow-x:auto;margin:0 -16px;padding:0 16px;scrollbar-width:none}.rn{flex:none;width:92px;text-align:center;font-size:12px;line-height:1.3;position:relative;color:var(--mute)}
-.rn b{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;margin:0 auto 6px;background:var(--fill);color:var(--mute);position:relative;font-size:16px}
+#road{display:flex;overflow-x:auto;margin:0 -16px;padding:9px 16px 0;scrollbar-width:none}.rn{flex:none;width:92px;text-align:center;font-size:12px;line-height:1.3;position:relative;color:var(--mute)}
+.rn b{z-index:1;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;margin:0 auto 6px;background:var(--fill);color:var(--mute);position:relative;font-size:16px}
 .rn::before{content:"";position:absolute;top:18px;left:-46px;width:92px;height:4px;background:var(--fill)}.rn:first-child::before{display:none}
 .rn.got b,.rn.got::before{background:var(--tint);color:var(--on)}.rn.now{color:var(--ink);font-weight:600}.rn.now b{box-shadow:0 0 0 4px var(--bg),0 0 0 7px var(--tint)}
 .badges{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 8px;text-align:center;font-size:13px;line-height:1.3}.badges b{display:grid;place-items:center;width:60px;height:60px;margin:0 auto 6px;border-radius:50%;background:var(--fill);color:var(--mute);font-size:18px}.badges .got b{background:var(--nut);color:var(--card)}
@@ -79,10 +83,11 @@ body.live-on #toast{bottom:auto;top:calc(150px + env(safe-area-inset-top))}
 body.live-on #live{visibility:visible}
 #video{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 #video iframe,#video #player{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:max(100vw,177.78dvh);height:max(100dvh,56.25vw);border:0}
-#live .shade{position:absolute;left:0;right:0;pointer-events:none}.shade.t{top:0;height:210px;background:linear-gradient(rgb(0 0 0/.72),transparent)}.shade.b{bottom:0;height:62%;background:linear-gradient(transparent,rgb(0 0 0/.86) 58%)}
+#live .shade{position:absolute;left:0;right:0;pointer-events:none}#calm{position:absolute;inset:0;display:none;background:#17352a;text-align:center;padding:calc(150px + env(safe-area-inset-top)) 20px 0}#calmart{position:absolute;inset:0;opacity:.5}#calmart svg{width:100%;height:100%;display:block}#calmnum{position:relative;font-size:min(27vw,120px);font-weight:700;line-height:1;letter-spacing:-.04em}#calmsub{position:relative;font-size:18px;font-weight:500;margin-top:8px}
+body.novid #calm{display:block}body.novid #video{display:none}.shade.t{top:0;height:210px;background:linear-gradient(rgb(0 0 0/.72),transparent)}.shade.b{bottom:0;height:62%;background:linear-gradient(transparent,rgb(0 0 0/.86) 58%)}
 .ltop{position:absolute;left:18px;right:18px;top:calc(16px + env(safe-area-inset-top));display:flex;justify-content:space-between;gap:14px;text-shadow:0 1px 6px rgb(0 0 0/.5)}
 #ltitle{font-size:24px;font-weight:700;letter-spacing:-.015em;line-height:1.2}#lsub{font-size:16px;font-weight:500;margin-top:3px}#lclock{font-size:36px;font-weight:700;line-height:1;letter-spacing:-.02em;text-align:right}
-#eye{position:absolute;right:16px;top:calc(104px + env(safe-area-inset-top));width:46px;height:46px;border-radius:50%;background:rgb(0 0 0/.5);display:grid;place-items:center}
+.lbtn{position:absolute;right:16px;top:calc(104px + env(safe-area-inset-top));width:46px;height:46px;border-radius:50%;background:rgb(0 0 0/.5);display:grid;place-items:center}
 .lbot{position:absolute;left:18px;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));max-width:520px;margin:auto}
 .lmet{display:grid;grid-template-columns:repeat(3,1fr);margin:10px 0 14px}.lmet b{display:block;font-size:27px;line-height:1.1;letter-spacing:-.02em}.lmet span{font-size:14px;color:#d8d8dc}
 .dials{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dial{background:rgb(255 255 255/.15);backdrop-filter:blur(14px);border-radius:22px;padding:6px;display:flex;align-items:center;justify-content:space-between}
@@ -90,7 +95,8 @@ body.live-on #live{visibility:visible}
 .lact{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.lact button{min-height:62px;border-radius:22px;font-size:19px;font-weight:700}#pause{background:#fff;color:#1c1c1e}#stop{background:#d92d2a;color:#fff}
 #count{position:absolute;inset:0;background:rgb(0 0 0/.62);display:grid;place-content:center;text-align:center;gap:14px;z-index:3;padding:24px}#num{font-size:150px;line-height:1;font-weight:700}
 body.vid #video{pointer-events:auto}body.vid :is(.shade,.ltop,.lbot .hideable){display:none}body.vid .lact{grid-template-columns:1fr}body.vid #pause{display:none}
-@media(orientation:landscape) and (max-height:900px) and (min-width:640px){.lbot{right:auto;width:min(440px,46vw);max-width:none}.shade.b{height:100%;background:linear-gradient(90deg,rgb(0 0 0/.8),transparent 60%)}}
+#vidbtn{top:calc(160px + env(safe-area-inset-top))}body.novid #eye{display:none}body.novid #vidbtn{top:calc(104px + env(safe-area-inset-top))}body.vid #vidbtn{display:none}body.novid.segs #lclock{display:none}
+@media(orientation:landscape) and (max-height:900px) and (min-width:640px){#calm{padding:0 6vw 0 50vw;display:none;align-content:center}body.novid #calm{display:grid}.lbot{right:auto;width:min(440px,46vw);max-width:none}.shade.b{height:100%;background:linear-gradient(90deg,rgb(0 0 0/.8),transparent 60%)}}
 @media(orientation:landscape) and (max-height:460px){.ltop{left:auto;width:44vw}.lmet{margin:4px 0 8px}.dial button{height:46px}.lact button{min-height:48px}}
 @media(min-width:860px){main{max-width:920px}.wide{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}.wide>*{margin:0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -98,10 +104,11 @@ body.vid #video{pointer-events:auto}body.vid :is(.shade,.ltop,.lbot .hideable){d
 <main>
 <section class="tab on" data-t="home"><p class="mute sm" id="date"></p><h1>Summary</h1>
  <div class="card"><div class="row between"><span class="cat" style="color:var(--steps)"><svg class="i" viewBox="0 0 24 24"><use href="#i-steps"/></svg>Steps</span><span class="mute sm" id="cday">Today</span></div>
- <div class="big num" id="csteps">0</div><div id="chart"></div><p class="mute sm" style="margin-top:10px">Estimated from treadmill distance</p></div>
+ <div class="big num" id="csteps">0</div><div id="chart"></div><p class="mute sm" style="margin-top:10px" id="stepsrc">Estimated from treadmill distance</p></div>
  <div class="grid2 mt" id="tiles"></div>
  <h2>Today's quests</h2><div class="list" id="quests"></div>
  <h2>This week</h2><div class="list" id="weekly"></div>
+ <h2>Health sync</h2><div class="list"><div class="li"><span style="color:var(--red)"><svg class="i ic" viewBox="0 0 24 24"><use href="#i-heart"/></svg></span><div class="grow"><h3>Health Connect</h3><p class="mute sm" id="hcs" role="status"></p></div><button class="pill" id="hcb"></button></div></div>
  <h2>Recent walks</h2><div class="list" id="log"></div></section>
 
 <section class="tab" data-t="walk"><h1>Walk</h1>
@@ -117,7 +124,7 @@ body.vid #video{pointer-events:auto}body.vid :is(.shade,.ltop,.lbot .hideable){d
  <div id="advs"></div><div id="works" hidden></div><p class="mute sm">You should be able to talk while walking. Stop if you feel pain, dizziness or chest discomfort.</p></section>
 
 <section class="tab" data-t="camp"><h1>Camp</h1><div class="card"><div class="row between"><div><h3 id="rank"></h3><p class="mute sm" id="xptext"></p></div><div style="text-align:right"><div class="big num" id="nuts" style="color:var(--nut)">0</div><p class="mute sm">acorns</p></div></div><div class="meter mt"><i id="xpbar"></i></div><p class="sm mt" id="active"></p></div>
- <h2>Snack shelf</h2><div class="snacks" id="snacks"></div><p class="mute sm mt">Walk to earn acorns: one a minute, plus finds and quests. Eat a snack before a walk to use its boost.</p>
+ <div class="row between" style="margin:28px 0 10px"><h2 style="margin:0">Snack shelf</h2><button class="pill" id="addsnack">Add your own</button></div><div id="snacks"></div><p class="mute sm mt">Walk to earn acorns: one a minute, plus finds and quests. Eat a snack before a walk to use its boost.</p>
  <h2>Level road</h2><div id="road"></div>
  <h2>Badges</h2><div class="card badges" id="badges"></div></section>
 
@@ -132,9 +139,10 @@ body.vid #video{pointer-events:auto}body.vid :is(.shade,.ltop,.lbot .hideable){d
 </main>
 <nav></nav>
 
-<div id="live" aria-label="Walk in progress"><div id="video"><div id="player"></div></div><div class="shade t"></div><div class="shade b"></div>
+<div id="live" aria-label="Walk in progress"><div id="calm"><div id="calmart"></div><div id="calmnum" class="num"></div><p id="calmsub"></p></div><div id="video"><div id="player"></div></div><div class="shade t"></div><div class="shade b"></div>
  <div class="ltop"><div><div id="ltitle"></div><div id="lsub"></div></div><div class="num" id="lclock"></div></div>
- <button id="eye" aria-label="Show or hide controls"><svg class="i" width="24" height="24" viewBox="0 0 24 24"><use href="#i-eye"/></svg></button>
+ <button id="eye" class="lbtn" aria-label="Show or hide controls"><svg class="i" width="24" height="24" viewBox="0 0 24 24"><use href="#i-eye"/></svg></button>
+ <button id="vidbtn" class="lbtn" aria-label="Turn video on or off"><svg class="i" width="24" height="24" viewBox="0 0 24 24"><use id="vidic" href="#i-film"/></svg></button>
  <div class="lbot"><div class="hideable"><div class="trail" id="ltrail"></div>
  <div class="lmet num"><div><b id="mtime">0:00</b><span>time</span></div><div><b id="mkm">0.00</b><span>km</span></div><div><b id="mup">0</b><span>m climbed</span></div></div>
  <div class="dials"><div class="dial"><button data-s="-.5" aria-label="Slower">−</button><div><b class="num" id="dspd">0.0</b><span id="dspdt">km/h</span></div><button data-s=".5" aria-label="Faster">+</button></div>
@@ -143,11 +151,15 @@ body.vid #video{pointer-events:auto}body.vid :is(.shade,.ltop,.lbot .hideable){d
  <div id="count" hidden><div id="num">3</div><p style="font-size:20px;font-weight:600">The belt is about to move</p><p>Stand on the side rails, not the belt.</p><button class="btn" id="cancel" style="background:#fff;color:#1c1c1e">Cancel</button></div></div>
 
 <dialog id="sheet"></dialog><dialog id="sum"></dialog>
+<dialog id="snackdlg"><form class="in" id="snackform"><h1 id="sdt">Add a snack</h1><p class="mute">Something you like as a treat, on the shelf with the rest.</p>
+ <input class="field mt" id="sname" maxlength="24" placeholder="Snack name" aria-label="Snack name" required style="background:var(--card)"><div class="seg" id="ssize" style="margin:4px 0 6px"></div><p class="mute sm" id="sinfo" style="margin-bottom:14px"></p><div class="icons" id="sicons"></div>
+ <button class="btn pri full" style="margin-top:18px">Save snack</button><button type="button" class="btn full" id="sdel" style="color:var(--red)">Remove from shelf</button><button type="button" class="btn full" data-close style="background:none">Cancel</button></form></dialog>
 <dialog id="settings"><div class="in"><h1>Settings</h1><div class="list mt">
  <div class="li"><div class="grow"><h3>Speed limit</h3><p class="mute sm">Raise the handlebar before going above 6.4</p></div><div class="step"><button data-cap="-.5" aria-label="Lower limit">−</button><b class="num" id="capval"></b><button data-cap=".5" aria-label="Raise limit">+</button></div></div>
  <div class="li"><div class="grow"><h3>Weekly goal</h3></div><div class="step"><button data-goal="-1" aria-label="Lower goal">−</button><b class="num" id="goalval"></b><button data-goal="1" aria-label="Raise goal">+</button></div></div>
- <label class="li"><h3 class="grow">Voice coach</h3><input type="checkbox" id="voice" style="width:22px;height:22px"></label>
- <label class="li"><div class="grow"><h3>Record hills</h3><p class="mute sm">Your incline changes are saved to the video and repeat next time</p></div><input type="checkbox" id="rec" style="width:22px;height:22px"></label></div>
+ <label class="li"><div class="grow"><h3>Scenery video</h3><p class="mute sm">Off shows a calm screen with big numbers</p></div><input type="checkbox" class="sw" id="vidset"></label>
+ <label class="li"><h3 class="grow">Voice coach</h3><input type="checkbox" class="sw" id="voice"></label>
+ <label class="li"><div class="grow"><h3>Record hills</h3><p class="mute sm">Your incline changes are saved to the video and repeat next time</p></div><input type="checkbox" class="sw" id="rec"></label></div>
  <h2>Search any place</h2><input class="field" id="key" type="password" placeholder="YouTube API key" aria-label="YouTube API key" style="background:var(--card)"><p class="mute sm">Only needed for places that aren't built in. Stays on this device.</p>
  <h2>Treadmill messages</h2><pre class="card sm" id="btlog" style="max-height:160px;overflow:auto;margin:0;white-space:pre-wrap">Nothing yet</pre><button class="btn full mt" id="copylog">Copy messages</button><button class="btn pri full" data-close>Done</button></div></dialog>
 <div id="toast" role="status"></div>
@@ -158,6 +170,6 @@ body.vid #video{pointer-events:auto}body.vid :is(.shade,.ltop,.lbot .hideable){d
 <symbol id="i-climb" viewBox="0 0 24 24"><path d="M2 20l7-13 4 7 2-3 7 9z"/></symbol><symbol id="i-fire" viewBox="0 0 24 24"><path d="M12 3c1 4 6 6 6 11a6 6 0 01-12 0c0-3 2-4 2-6 2 1 3 2 3 3 1-2 2-4 1-8z"/></symbol>
 <symbol id="i-home" viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></symbol><symbol id="i-walk" viewBox="0 0 24 24"><circle cx="13" cy="4" r="1.6"/><path d="M13 8l-3 5 4 3 1 5M10 13l-2 7M9 9l4-1 3 3h3"/></symbol>
 <symbol id="i-camp" viewBox="0 0 24 24"><path d="M12 4L2 20h20zM12 11l-4 9M12 11l4 9"/></symbol><symbol id="i-fam" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"/><path d="M2.5 20c0-7 13-7 13 0M16 5a3.4 3.4 0 010 6.500M18 14c2.500 1 3.500 3 3.500 6"/></symbol>
-<symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12c4-8 16-8 20 0-4 8-16 8-20 0z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-film" viewBox="0 0 24 24"><rect x="2" y="6" width="13" height="12" rx="3"/><path d="M15 11l6-4v10l-6-4z"/></symbol><symbol id="i-nofilm" viewBox="0 0 24 24"><path d="M15 11l6-4v10l-6-4M15 15v0a3 3 0 01-3 3H5a3 3 0 01-3-3V9a3 3 0 013-3h1M10 6h2a3 3 0 013 3v2M3 3l18 18"/></symbol><symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20C2 13 3 5 8 5c2 0 3 1 4 3 1-2 2-3 4-3 5 0 6 8-4 15z"/></symbol><symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12c4-8 16-8 20 0-4 8-16 8-20 0z"/><circle cx="12" cy="12" r="3"/></symbol>
 </defs></svg>
-<script src="app.js?v=5"></script><script src="https://www.youtube.com/iframe_api"></script><script type="module" src="sync.js?v=5"></script></body></html>
+<script src="app.js?v=6"></script><script src="https://www.youtube.com/iframe_api"></script><script type="module" src="sync.js?v=6"></script></body></html>

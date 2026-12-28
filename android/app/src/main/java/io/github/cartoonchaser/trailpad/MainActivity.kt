@@ -1,0 +1,180 @@
+package io.github.cartoonchaser.trailpad
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import android.view.View
+import android.view.WindowManager
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.PermissionController
+import androidx.lifecycle.lifecycleScope
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+
+/** Shows Trailpad full screen and gives it Bluetooth, Health Connect and speech. */
+class MainActivity : ComponentActivity() {
+    private lateinit var web: WebView
+    private lateinit var treadmill: Treadmill
+    private lateinit var health: Health
+    private var page: JavaScriptReplyProxy? = null
+    private var speech: TextToSpeech? = null
+    private var afterBluetooth: ((Boolean) -> Unit)? = null
+    private var afterHealth: (() -> Unit)? = null
+
+    private val askBluetooth = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        afterBluetooth?.invoke(result.values.all { it })
+        afterBluetooth = null
+    }
+    private val askHealth = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) {
+        afterHealth?.invoke()
+        afterHealth = null
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        treadmill = Treadmill(this) { event -> page?.postMessage(event.toString()) }
+        health = Health(this)
+        speech = TextToSpeech(this) { status -> if (status == TextToSpeech.SUCCESS) speech?.language = Locale.UK }
+        openPage()
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                web.evaluateJavascript("window.nativeBack ? nativeBack() : false") { handled -> if (handled != "true") moveTaskToBack(true) }
+            }
+        })
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun openPage() {
+        web = WebView(this)
+        web.setBackgroundColor(getColor(R.color.page))
+        web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true
+        web.settings.mediaPlaybackRequiresUserGesture = false
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (!request.isForMainFrame || request.url.toString().startsWith(HOME)) return false
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
+                return true
+            }
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame) view.loadDataWithBaseURL(null, OFFLINE, "text/html", "utf-8", null)
+            }
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                page = null
+                view.destroy()
+                openPage()
+                return true
+            }
+        }
+        // Only Trailpad's own address can reach the treadmill and health data, not the videos inside it.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(web, "TrailpadNative", setOf(ORIGIN)) { _, message, _, isMainFrame, reply ->
+                if (isMainFrame) {
+                    page = reply
+                    message.data?.let { handle(JSONObject(it), reply) }
+                }
+            }
+        }
+        setContentView(web)
+        web.loadUrl(HOME)
+    }
+
+    private fun handle(m: JSONObject, reply: JavaScriptReplyProxy) {
+        val id = m.optInt("id")
+        val done: (JSONObject?, String?) -> Unit = { value, error ->
+            reply.postMessage(JSONObject().put("id", id).put("value", value ?: JSONObject.NULL).put("error", error ?: JSONObject.NULL).toString())
+        }
+        when (m.optString("cmd")) {
+            "hello" -> done(JSONObject().put("version", 1).put("tv", packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)), null)
+            "connect" -> withBluetooth { ok -> if (ok) treadmill.connect(done) else done(null, "Allow Bluetooth for Trailpad in your phone's settings") }
+            "write" -> {
+                val list = m.optJSONArray("bytes") ?: JSONArray()
+                treadmill.write(ByteArray(list.length()) { list.getInt(it).toByte() }, done)
+            }
+            "walking" -> { walking(m.optBoolean("on")); done(null, null) }
+            "say" -> { speech?.speak(m.optString("text"), TextToSpeech.QUEUE_FLUSH, null, "trailpad"); done(null, null) }
+            "copy" -> {
+                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Trailpad", m.optString("text")))
+                done(null, null)
+            }
+            "healthStatus" -> work(done) { health.status() }
+            "healthConnect" -> askForHealth(done)
+            "healthOpen" -> {
+                val opened = runCatching { startActivity(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)) }
+                done(null, if (opened.isFailure) "Couldn't open Health Connect" else null)
+            }
+            "healthSave" -> work(done) { health.save(m.optJSONArray("walks") ?: JSONArray()) }
+            "healthSteps" -> work(done) { health.steps() }
+            else -> done(null, "Update the Trailpad app to use this")
+        }
+    }
+
+    private fun work(done: (JSONObject?, String?) -> Unit, block: suspend () -> JSONObject) {
+        lifecycleScope.launch {
+            try { done(block(), null) } catch (e: Exception) { done(null, e.message ?: "Health Connect didn't answer") }
+        }
+    }
+
+    private fun askForHealth(done: (JSONObject?, String?) -> Unit) {
+        when (health.sdk()) {
+            HealthConnectClient.SDK_AVAILABLE -> {
+                afterHealth = { work(done) { health.status() } }
+                runCatching { askHealth.launch(health.permissions) }.onFailure { afterHealth = null; done(null, "Couldn't open Health Connect") }
+            }
+            HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.apps.healthdata"))) }
+                done(null, "Install or update Health Connect, then try again")
+            }
+            else -> done(null, "This device doesn't support Health Connect")
+        }
+    }
+
+    private fun withBluetooth(next: (Boolean) -> Unit) {
+        val needed = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+        else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        if (needed.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) return next(true)
+        afterBluetooth = next
+        askBluetooth.launch(needed)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun walking(on: Boolean) {
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val full = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        val decor = window.decorView
+        decor.systemUiVisibility = if (on) decor.systemUiVisibility or full else decor.systemUiVisibility and full.inv()
+    }
+
+    override fun onDestroy() {
+        treadmill.close()
+        speech?.shutdown()
+        web.destroy()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ORIGIN = "https://cartoonchaser.github.io"
+        const val HOME = "$ORIGIN/treadmill-app/"
+        const val OFFLINE = "<meta name=viewport content='width=device-width'><body style='font:18px sans-serif;padding:40px 24px;background:#f2f2f7;color:#1c1c1e'><h2>No connection</h2><p>Trailpad needs the internet to open. Check your connection and try again.</p><p><a href='$HOME' style='color:#0b7a57;font-weight:bold'>Try again</a></p>"
+    }
+}

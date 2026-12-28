@@ -41,10 +41,11 @@ async function start(){
   $('mailup').onclick=()=>{if(!$('uname').value.trim())return msg('Add your name first, so your family knows who you are.');if(!$('mailform').reportValidity())return;msg('Creating your account…');
     run(async()=>{const c=await A.createUserWithEmailAndPassword(auth,mail(),pass());await A.updateProfile(c.user,{displayName:$('uname').value.trim()});await signedIn(c.user)})()};
   $('forgot').onclick=()=>{if(!mail())return msg('Type your email above first.');run(async()=>{await A.sendPasswordResetEmail(auth,mail());msg('Reset email sent. Check your inbox.')})()};
+  if(native)$('signin').hidden=true; // Google does not allow its sign-in inside apps like this one
   $('signin').onclick=()=>{msg('Waiting for the Google window. If none opens, use email and password.');run(()=>A.signInWithPopup(auth,new A.GoogleAuthProvider()))()};
   $('signout').onclick=run(async()=>{await push();await A.signOut(auth);location.reload()});
   $('create').onclick=run(()=>join(crypto.randomUUID()));$('join').onclick=run(()=>join($('code').value.trim()));
-  $('invite').onclick=run(async()=>{await navigator.clipboard.writeText(family);toast('Code copied. Send it only to family.')});
+  $('invite').onclick=run(async()=>{await copyText(family);toast('Code copied. Send it only to family.')});
 
   async function signedIn(u){
     user=u;$('auth').hidden=true;$('fam').hidden=false;msg('Signed in. Syncing your walks…');
