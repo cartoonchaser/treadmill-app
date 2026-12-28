@@ -6,69 +6,89 @@
 <link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg"><meta name="theme-color" content="#14271f">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#fbf7ef;--card:#fff;--ink:#1f2a24;--mute:#68746c;--line:#e5ddcd;--leaf:#2f9e62;--sun:#ff9f43;--stop:#d63f3f;color-scheme:light}
-@media(prefers-color-scheme:dark){:root{--bg:#121714;--card:#1b231e;--ink:#f1f5ef;--mute:#9daba0;--line:#2e3a32;--leaf:#4cc483;color-scheme:dark}}
+:root{--sky:#bfe6ff;--paper:#fffaf0;--card:#fff;--ink:#23304a;--mute:#5d6a82;--grass:#8fd16a;--leaf:#2fa35a;--sun:#ffc93c;--coral:#ff6f59;--blue:#4f8cff;--grape:#9b6cf0;color-scheme:light}
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:600 16px Nunito,system-ui,sans-serif;padding-bottom:180px}
-main{max-width:560px;margin:auto;padding:18px}
-h1,h2,#today,.stats b{font-family:Fredoka,system-ui,sans-serif;font-weight:600}
-h1{font-size:1.8rem;margin:4px 0 14px}h2{font-size:1.15rem;margin:26px 0 10px}small,.stats span{color:var(--mute)}
+body{margin:0;background:var(--paper);color:var(--ink);font:700 16px Nunito,system-ui,sans-serif;padding-bottom:180px}
+main{max-width:560px;margin:auto;padding:16px}
+h1,h2,.stats b,#step,#left,.coin,.chip b,dialog h2,#count b{font-family:Fredoka,system-ui,sans-serif;font-weight:600}
+h1{font-size:2rem;margin:4px 0 12px}h2{font-size:1.2rem;margin:24px 0 10px}small,.stats span{color:var(--mute)}
 .tab{display:none}.tab.on{display:block}
-.card,.stats,details{background:var(--card);border:2px solid var(--line);border-radius:22px;padding:16px}
-button,select,input{font:inherit;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:16px;padding:11px 16px;min-height:48px;max-width:100%}
-button{box-shadow:0 4px 0 var(--line);cursor:pointer}button:active{transform:translateY(3px);box-shadow:0 1px 0 var(--line)}
-button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
-input[type=checkbox]{min-height:0;width:20px;height:20px;accent-color:var(--leaf)}
-.go{background:var(--leaf);border-color:var(--leaf);color:#08200f;box-shadow:0 4px 0 #1d6b41;font-weight:800}
+.card,.stats,details,.hud,dialog{background:var(--card);border:3px solid var(--ink);border-radius:20px;box-shadow:0 5px 0 var(--ink)}
+.card,.stats,details{padding:14px}
+button,select,input{font:inherit;color:var(--ink);background:var(--card);border:3px solid var(--ink);border-radius:999px;padding:10px 18px;min-height:50px;max-width:100%}
+button{box-shadow:0 4px 0 var(--ink);cursor:pointer}button:active{transform:translateY(4px);box-shadow:none}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:4px solid var(--blue);outline-offset:3px}
+input[type=checkbox]{min-height:0;width:22px;height:22px;accent-color:var(--leaf)}
+.go{background:var(--sun);font:600 1.15rem Fredoka,system-ui,sans-serif}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0}.row>select,.row>#url,.row>#place,.row>#key,.row>#code{flex:1;min-width:0}
-#ring{width:220px;height:220px;margin:4px auto 18px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--leaf) calc(var(--p,0)*1%),var(--line) 0)}
-#ring>div{width:178px;height:178px;border-radius:50%;background:var(--bg);display:grid;place-content:center;text-align:center}
-#today{font-size:2.6rem;line-height:1.1}
-#chart{display:flex;gap:8px;height:130px;align-items:flex-end;text-align:center;font-size:.8rem;color:var(--mute)}
-#chart div{flex:1}#chart i{display:block;margin:0 auto 6px;width:100%;max-width:28px;min-height:8px;border-radius:9px;background:var(--line)}
-#chart i.has{background:var(--leaf)}#chart div:last-child{color:var(--ink)}#chart div:last-child i.has{background:var(--sun)}
-.track{position:relative;height:10px;background:var(--line);border-radius:9px;margin:14px 10px}
-#marker{position:absolute;top:-6px;width:22px;height:22px;border-radius:50%;background:var(--sun);border:4px solid var(--card);transform:translateX(-50%)}
-progress{width:100%;height:14px;accent-color:var(--leaf)}
-#video{aspect-ratio:16/9;background:#000;border-radius:22px;overflow:hidden}#video>*{width:100%;height:100%}
-.stats{display:grid;grid-template-columns:1fr 1fr;text-align:center;gap:10px;margin:12px 0}.stats b{display:block;font-size:2.4rem;line-height:1.1;font-variant-numeric:tabular-nums}
-details{margin:12px 0}summary{cursor:pointer}
-#now{display:block;text-align:center;margin:0 0 10px;color:var(--mute)}
-#trailmap{display:flex;flex-direction:column-reverse;gap:18px}
-#trailmap .plan{display:flex;align-items:center;gap:14px;border:0;background:none;box-shadow:none;text-align:left;padding:0;width:74%}
+.hud{display:flex;gap:12px;align-items:center;padding:12px;background:var(--sky)}
+.coin{flex:none;width:58px;height:58px;border-radius:50%;border:3px solid var(--ink);display:grid;place-items:center;font-size:1.4rem;background:#e8e4da;color:var(--mute);box-shadow:0 5px 0 var(--ink)}
+.coin.done{background:var(--leaf);color:#fff}.coin.next{background:var(--sun);color:var(--ink)}
+.bar{height:16px;background:#fff;border:3px solid var(--ink);border-radius:99px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;width:0;background:var(--coral)}
+.chip{text-align:center;line-height:1.2}.chip b{display:block;font-size:1.8rem;color:var(--ink)}
+#chart{display:flex;gap:8px;height:130px;align-items:flex-end;text-align:center;font-size:.8rem}
+#chart div{flex:1}#chart i{display:block;margin:0 auto 6px;max-width:30px;min-height:10px;border-radius:99px;background:#e8e4da}
+#chart i.has{background:var(--blue);border:3px solid var(--ink)}#chart div:last-child i.has{background:var(--coral)}
+.path{display:flex;flex-direction:column;gap:18px;margin:8px 0 22px}.quest{display:flex;gap:14px;align-items:center}
+#badges{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 8px;text-align:center;font-size:.85rem}#badges .coin{margin:0 auto 10px}
+progress{width:100%;height:16px;accent-color:var(--leaf)}
+.seg .on{background:var(--ink);color:#fff}
+#trailmap{position:relative;gap:0;padding:14px 10px 40px;border:3px solid var(--ink);border-radius:24px;box-shadow:0 5px 0 var(--ink);overflow:hidden;
+background:radial-gradient(120% 22% at 0 62%,#79c255 99%,#0000),radial-gradient(130% 24% at 100% 36%,#a5dd7d 99%,#0000),linear-gradient(var(--sky) 0 16%,var(--grass) 16%)}
+#trailmap .plan{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;width:46%;height:128px;padding:0;border:0;background:none;box-shadow:none;border-radius:0;font-size:.85rem;line-height:1.2}
 #trailmap .plan:nth-child(even){align-self:flex-end}
-#trailmap .plan::before{content:attr(data-n);flex:none;width:68px;height:68px;border-radius:50%;display:grid;place-items:center;font:600 1.6rem Fredoka,sans-serif;background:var(--line);color:var(--mute);box-shadow:0 6px 0 rgb(0 0 0/.14)}
-#trailmap .plan[data-s=done]::before{background:var(--leaf);color:#08200f}
-#trailmap .plan[data-s=next]::before{background:var(--sun);color:#2b1600}
-#trailmap .plan.on::before{outline:4px solid var(--ink);outline-offset:3px}
-#plans .plan{display:block;width:100%;text-align:left;margin-bottom:10px}#plans .plan.on{border-color:var(--leaf)}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;gap:4px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:var(--card);border-top:2px solid var(--line)}
-nav button{flex:1;max-width:130px;border:0;box-shadow:none;background:none;color:var(--mute);font-size:.8rem;padding:6px}
-nav button.on{color:var(--ink);background:var(--line)}nav svg{display:block;margin:0 auto 2px;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-#stop{position:fixed;left:18px;right:18px;max-width:524px;margin:auto;bottom:96px;background:var(--stop);border-color:var(--stop);color:#fff;box-shadow:0 4px 0 #8f2424;font:600 1.3rem Fredoka,sans-serif;display:none}
-body[data-tab=walk] #stop,body.moving #stop{display:block}
+#trailmap .plan::before{content:attr(data-n);width:70px;height:70px;flex:none;border-radius:50%;border:3px solid var(--ink);display:grid;place-items:center;font:600 1.7rem Fredoka,sans-serif;background:#e8e4da;color:var(--mute);box-shadow:0 6px 0 var(--ink)}
+#trailmap .plan:not(:last-child)::after{content:"";position:absolute;z-index:-1;top:70px;left:80%;width:66%;border-top:6px dashed #fff;transform-origin:left;transform:rotate(36deg)}
+#trailmap .plan:nth-child(even):not(:last-child)::after{left:auto;right:80%;transform-origin:right;transform:rotate(-36deg)}
+#trailmap{isolation:isolate}#trailmap .plan span{background:#fff;border:2px solid var(--ink);border-radius:12px;padding:3px 9px}
+#trailmap .plan[data-s=done]::before{background:var(--leaf);color:#fff}#trailmap .plan[data-s=next]::before{background:var(--sun);color:var(--ink)}
+#plans h2{margin-top:16px}#plans .plan{display:block;width:100%;text-align:left;border-radius:20px;padding:14px;margin-bottom:14px;color:var(--ink)}
+.g0{background:#c9efb4}.g1{background:#ffd9cf}.g2{background:#cfe0ff}.g3{background:#e6d8ff}
+.plan small{display:block;color:var(--ink)}
+.shape{display:flex;align-items:flex-end;height:46px;margin-top:8px;border-bottom:3px solid var(--ink)}.shape i{background:var(--ink);min-width:1px}
+dialog{width:min(92vw,460px);max-height:86vh;padding:18px;color:var(--ink)}dialog::backdrop{background:rgb(35 48 74/.65)}dialog h2{margin:0;font-size:1.6rem}
+dialog ol{max-height:30vh;overflow:auto;padding-left:30px;font-size:.9rem}
+#count{position:fixed;inset:0;z-index:9;background:var(--sun);display:grid;place-content:center;text-align:center;gap:20px}#count b{font-size:8rem}
+#video{aspect-ratio:16/9;background:#000;border:3px solid var(--ink);border-radius:22px;overflow:hidden;position:relative}#video>*{width:100%;height:100%}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;gap:4px;margin:14px 0;padding:10px 4px}.stats b{display:block;font-size:1.8rem;font-variant-numeric:tabular-nums}.stats span{font-size:.8rem}
+details{margin:14px 0}summary{cursor:pointer}
+#now{display:block;text-align:center;margin:0 0 8px}
+#coach{margin-top:14px;background:var(--sky)}#step,#left{font-size:1.4rem}#left{float:right}
+.walker{display:flex;gap:14px;align-items:center}
+body.moving{background:var(--sky)}body.moving nav,body.moving .extras,body.moving #connect,body.moving #now,body.moving #start{display:none}
+body.moving #video{aspect-ratio:4/5;max-height:30vh;width:100%;pointer-events:none}
+body.moving #video>*{position:absolute;top:0;left:50%;width:auto;height:100%;aspect-ratio:16/9;transform:translateX(-50%)}
+body.moving .stats b{font-size:2.1rem}
+@media(orientation:landscape){body.moving main{max-width:none}body.moving #video{aspect-ratio:auto;height:62vh;max-height:none}body.moving #video>*{left:0;width:100%;height:100%;transform:none}}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;gap:4px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:#fff;border-top:3px solid var(--ink)}
+nav button{flex:1;max-width:130px;border:0;box-shadow:none;background:none;font-size:.8rem;padding:6px;border-radius:16px}
+nav button.on{background:var(--sun)}nav svg{display:block;margin:0 auto 2px;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#stop{position:fixed;left:18px;right:18px;max-width:524px;margin:auto;bottom:96px;background:var(--coral);font:600 1.4rem Fredoka,sans-serif;display:none}
+body[data-tab=walk] #stop,body.moving #stop{display:block}body.moving #stop{bottom:16px}body.moving .row{margin:10px 0}body.moving #coach{margin-top:10px;padding:10px 14px}body.moving .stats{margin:10px 0;padding:6px 4px}body.moving main{padding-bottom:0}body.moving #status,body.moving details summary{font-size:.85rem}
 </style></head><body data-tab="home"><main>
 <small id="now" role="status"></small>
-<section class="tab on" data-t="home"><h1>Today</h1>
-<div id="ring"><div><div id="today">0.0</div><small id="ringtext">km</small></div></div>
-<button class="go" data-go="walk" style="width:100%">Start a walk</button>
+<section class="tab on" data-t="home">
+<div class="hud"><div class="coin next" id="lvl">1</div><div style="flex:1"><b id="rank">Level 1</b><div class="bar"><i id="xpbar"></i></div><small id="xptext"></small></div><div class="chip"><b id="streak">0</b><small>day streak</small></div></div>
 <h2>Steps this week</h2><div class="card"><div id="chart"></div><small>Estimated from treadmill distance.</small></div>
-<h2>Weekly goal</h2><div class="card"><progress id="week"></progress><small id="weektext"></small><div class="row"><label for="goal">Goal in km</label><input id="goal" type="number" min="1" value="15" style="width:100px"></div></div>
-<h2>Road to Klaipėda</h2><div class="card"><div class="track"><i id="marker"></i></div><small id="journey"></small></div>
+<h2>Today's quests</h2><div class="path" id="quests"></div>
+<button class="go" data-go="walk" style="width:100%">Start a walk</button>
+<h2>Badges</h2><div id="badges"></div>
+<h2>Weekly goal</h2><div class="card"><progress id="week"></progress><small id="weektext"></small><div class="row"><label for="goal">Goal in km</label><input id="goal" type="number" min="1" value="7" style="width:100px"></div></div>
 <h2>Recent walks</h2><div class="card" id="log"></div></section>
 
 <section class="tab" data-t="walk">
 <div id="video"><div id="player"></div></div>
 <div class="row"><button id="connect" class="go">Connect treadmill</button><small id="status">Not connected</small></div>
+<div class="card" id="coach" hidden><b id="step"></b> <span id="left"></span><div class="bar"><i id="stepbar"></i></div><small id="upnext"></small></div>
 <div class="stats"><div><b id="spd">0.0</b><span>km/h</span></div><div><b id="inc">0</b><span>incline %</span></div><div><b id="time">0:00</b><span>time</span></div><div><b id="dist">0.00</b><span>km</span></div></div>
 <div class="row"><button id="start" class="go" style="flex:1">Start belt</button><button id="pause">Pause</button></div>
 <div class="row"><button data-s="-0.5" style="flex:1">Slower</button><button data-s="0.5" style="flex:1">Faster</button></div>
 <div class="row"><button data-i="-1" style="flex:1">Incline down</button><button data-i="1" style="flex:1">Incline up</button></div>
-<h2>Where to?</h2>
+<div class="extras"><h2>Where to?</h2>
 <div class="row"><button data-p="Kyoto">Kyoto</button><button data-p="Swiss Alps">Alps</button><button data-p="Iceland">Iceland</button><button data-p="Vilnius">Vilnius</button></div>
 <div class="row"><input id="place" placeholder="Type a place"><button id="find">Find walks</button></div>
 <div class="row"><select id="scene" aria-label="Video"></select><button id="surprise">Surprise me</button></div>
-<details><summary>Settings</summary>
+</div><details><summary>Settings</summary>
 <div class="row"><input id="url" placeholder="Paste a YouTube link"><button id="load">Play</button></div>
 <div class="row"><input id="key" type="password" placeholder="YouTube API key"></div>
 <label class="row"><input id="voice" type="checkbox" checked> Voice coach</label>
@@ -76,30 +96,42 @@ body[data-tab=walk] #stop,body.moving #stop{display:block}
 <div class="row"><label for="cap">Speed limit (km/h)</label><input id="cap" type="number" min="1" max="12" step="0.1" value="6.4" style="width:100px"></div>
 <small>Raise the handlebar before going above 6.4.</small></details></section>
 
-<section class="tab" data-t="trails"><h1>Trails</h1><p><small>Finish a trail to open the next. Three a week with rest days is plenty, at a pace where you can talk but not sing. Stop if you feel pain, dizziness or chest discomfort.</small></p>
-<div id="trailmap"></div><button class="go" data-go="walk" style="width:100%;margin-top:22px">Go to walk</button>
-<h2>Quick workouts</h2><div id="plans"></div></section>
+<section class="tab" data-t="trails"><h1>Adventures</h1>
+<div class="row seg"><button data-v="trailview" class="on" style="flex:1">Trails</button><button data-v="workview" style="flex:1">Workouts</button></div>
+<div id="trailview"><p><small>Finish a trail to open the next one.</small></p><div id="trailmap" class="path"></div></div>
+<div id="workview" hidden><div id="plans"></div></div>
+<p><small>Three a week with rest days is plenty. You should be able to talk but not sing. Stop if you feel pain, dizziness or chest discomfort.</small></p>
+<button class="go" data-go="walk" style="width:100%">Go to walk</button></section>
 
 <section class="tab" data-t="family"><h1>Family</h1><div class="card"><button id="signin" class="go">Sign in to sync</button>
 <div id="fam" hidden><div id="board"></div><div class="row"><button id="create">Start a family</button><button id="invite">Copy invite code</button></div><div class="row"><input id="code" placeholder="Invite code"><button id="join">Join</button></div></div><p><small id="syncmsg"></small></p></div></section>
-</main><button id="stop">Stop belt</button><nav><button data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"/></svg>Today</button><button data-go="walk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>Walk</button><button data-go="trails"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19c14 0 0-14 14-14M5 19h.01M19 5h.01"/></svg>Trails</button><button data-go="family"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 100-6 3 3 0 000 6zm-6 8c0-6 12-6 12 0M17 11a3 3 0 000-6m1 9c2 1 3 2 3 5"/></svg>Family</button></nav>
+</main><button id="stop">Stop belt</button>
+<dialog id="sheet"><h2 id="stitle"></h2><p id="sinfo"></p><div id="sshape" class="shape"></div><ol id="ssteps"></ol><button id="sgo" class="go" style="width:100%">Start workout</button><button id="sno" style="width:100%;margin-top:14px">Not now</button></dialog>
+<div id="count" hidden><span>Stand beside the belt</span><b id="num">3</b><button id="cancel">Cancel</button></div><nav><button data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"/></svg>Today</button><button data-go="walk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>Walk</button><button data-go="trails"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19c14 0 0-14 14-14M5 19h.01M19 5h.01"/></svg>Trails</button><button data-go="family"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 100-6 3 3 0 000 6zm-6 8c0-6 12-6 12 0M17 11a3 3 0 000-6m1 9c2 1 3 2 3 5"/></svg>Family</button></nav>
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
 const $=id=>document.getElementById(id);
 const store={get:(k,d)=>{try{return JSON.parse(localStorage[k])??d}catch{return d}},set:(k,v)=>{try{localStorage[k]=JSON.stringify(v)}catch{}}};
-// [minutes, km/h, incline %]
-const plans={
-"Easy stroll, 20 min":[[3,2.5,0],[14,3.5,0],[3,2.5,0]],
-"Work-desk walk, 45 min":[[5,2,0],[35,2.8,0],[5,2,0]],
-"Hill climb, 30 min":[[5,3.5,0],[5,4,3],[5,4,6],[5,4,9],[5,4,4],[5,3,0]],
-"Intervals, 24 min":[[4,3.5,0],...Array(4).fill([[2,6,1],[2,3.5,0]]).flat(),[4,3,0]],
-"First jog, 21 min (handlebar up)":[[5,4.5,0],...Array(5).fill([[1,7.5,0],[2,4.5,0]]).flat(),[1,3,0]]};
+// [minutes, km/h, incline %, step name]
+const W=(m,v,h,n)=>[m,v,h,n],warm=W(4,3.5,0,'Warm up'),cool=W(4,3,0,'Cool down');
+const times=(n,...steps)=>[...Array(n)].flatMap((_,i)=>steps.map(x=>W(x[0],x[1],x[2],`${x[3]} ${i+1} of ${n}`)));
+const groups={
+'Easy':{"Easy stroll":[W(3,2.5,0,'Warm up'),W(14,3.5,0,'Stroll'),W(3,2.5,0,'Cool down')],
+"Desk walk":[W(5,2,0,'Settle in'),W(35,2.8,0,'Steady'),W(5,2,0,'Cool down')]},
+'Intervals':{"Speed ladder":[warm,...times(2,W(2,4.5,0,'Brisk, round'),W(2,5.2,0,'Faster, round'),W(1,6,0,'Top rung, round'),W(2,4,0,'Recover, round')),cool],
+"Surge and recover":[warm,...times(8,W(1,6.2,1,'Surge'),W(1.5,3.8,0,'Recover')),cool]},
+'Hills':{"Pyramid climb":[warm,...[2,4,6,8,9,8,6,4,2].map((h,i)=>W(3,i===4?3.5:4,h,i<4?'Climb':i===4?'Summit':'Descend')),cool],
+"Hill repeats":[warm,...times(6,W(2,4,8,'Hill'),W(2,4.5,0,'Flat')),cool]},
+'Big ones':{"Mixed challenge":[warm,...times(3,W(3,4.2,6,'Climb'),W(1,6,0,'Sprint walk'),W(3,4.5,2,'Rolling'),W(1,3.5,0,'Breather')),...[8,9,8].map(h=>W(2,3.8,h,'Final push')),cool],
+"First jog (handlebar up)":[W(5,4.5,0,'Warm up'),...times(6,W(1,7.5,0,'Jog'),W(2,4.5,0,'Walk')),W(3,3,0,'Cool down')]}};
+const mins=p=>Math.round(p.reduce((a,x)=>a+x[0],0));
+const plans=Object.assign({},...Object.values(groups));
 // name, search place, km/h, minutes per hill, incline profile
 const trails=[["Forest path","Forest trail",3.5,2,[0,1,2,1,2,1,0]],["Lakeside","Lake Bled",3.8,2,[1,2,3,2,1,3,2,1,1]],["Rolling hills","Tuscany hills",4,3,[1,3,4,2,4,3,5,2,1]],["Waterfall climb","Plitvice waterfalls",4.2,3,[2,3,5,3,6,4,5,3,2,1]],["Mountain pass","Dolomites hike",4.3,3,[2,4,5,7,5,6,7,5,3,2,1]],["Summit day","Swiss Alps summit hike",4.5,3,[2,4,6,7,8,6,9,7,8,5,3,2]]];
-trails.forEach(([n,,v,m,h],i)=>plans[`🍃 Level ${i+1}: ${n}, ${10+m*h.length} min`]=[[5,3,0],...h.map(x=>[m,v,x]),[5,3,0]]);
+trails.forEach(([n,,v,m,h],i)=>plans[`Level ${i+1}: ${n}, ${10+m*h.length} min`]=[W(5,3,0,'Warm up'),...h.map(x=>W(m,v,x,x>4?'Steep part':x>1?'Hill':'Trail')),W(5,3,0,'Cool down')]);
 const level=name=>+(name.match(/Level (\d)/)?.[1]||0);
 const scenes=[["Grindelwald, Switzerland","QzteC7U9R-I"],["Lake Lugano","ssoaEwdRc6E"],["Swiss mix","bJ4vS0febyg"],["Sunny forest trail","RM_Btl6QDgg"],["Männlichen mountain path","zsp2XG8lPyw"]];
-let player,cp,queue=Promise.resolve(),range={min:1,max:12.2},speed=0,target=2,incline=0,belt=false,paused=false,secs=0,km=0,plan=null,seg=-1,planT=0,last=Date.now();
+let player,cp,queue=Promise.resolve(),range={min:1,max:12.2},speed=0,target=3,incline=0,belt=false,paused=false,secs=0,km=0,plan=null,finished=false,seg=-1,planT=0,last=Date.now();
 
 scenes.forEach(([n,id])=>$('scene').add(new Option(n,id)));
 window.onYouTubeIframeAPIReady=()=>player=new YT.Player('player',{videoId:scenes[0][1],playerVars:{playsinline:1,rel:0},events:{onError:()=>$('status').textContent="That video can't be embedded. Pick another."}});
@@ -129,17 +161,39 @@ $('connect').onclick=async()=>{
  }catch(e){$('status').textContent="Couldn't connect: "+e.message+'. Close the UREVO app and try again.'}
 };
 $('start').onclick=()=>{if(!cp){$('status').textContent='Connect the treadmill first.';return}
- if(belt)return;send(0);send(7);belt=true;if(!paused){seg=-1;planT=0;secs=0;km=0;target=2}paused=false;wake();player?.playVideo();
+ if(belt)return;send(0);send(7);belt=true;if(!paused){seg=-1;planT=0;secs=0;km=0;target=3}paused=false;wake();player?.playVideo();
  setTimeout(()=>{if(belt){if(plan)apply(Math.max(seg,0));else setSpeed(target)}},4000)};
-$('stop').onclick=()=>{send(8,1);player?.pauseVideo();if(secs>30){const l=store.get('log',[]);l.unshift({t:Date.now(),d:new Date().toLocaleDateString(),m:Math.round(secs/60),km:km.toFixed(2)});store.set('log',l.slice(0,400));store.set('total',store.get('total',0)+km);say('Walk saved. Nice work.');showLog()}secs=0;paused=false;belt=false;speed=0;$('spd').textContent='0.0'};
+$('stop').onclick=()=>{cancelCount();send(8,1);player?.pauseVideo();if(secs>30){const l=store.get('log',[]);l.unshift({t:Date.now(),d:new Date().toLocaleDateString(),m:Math.round(secs/60),km:km.toFixed(2),...(finished&&{f:1})});store.set('log',l.slice(0,400));store.set('total',store.get('total',0)+km);say('Walk saved. Nice work.');showLog()}secs=0;paused=false;belt=false;speed=0;$('spd').textContent='0.0'};
 document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>setSpeed(target+ +b.dataset.s));
 document.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{setIncline(incline+ +b.dataset.i);if($('rec').checked)record()});
 const vid=()=>player?.getVideoData?.().video_id;
 function record(){const id=vid();if(!id)return;const h=store.get('hills',{}),t=player.getCurrentTime();h[id]=[...(h[id]||[]).filter(p=>p[0]<t),[t,incline]];store.set('hills',h)}
 
-function apply(i){seg=i;const[m,s,n]=plans[plan][i];setSpeed(s);setIncline(n);$('now').textContent=`Step ${i+1} of ${plans[plan].length}: ${m} min at ${Math.min(s,cap())} km/h, incline ${n}`;say(`${m} minutes at ${Math.min(s,cap())} kilometres per hour`)}
-for(const[name,p]of Object.entries(plans)){const b=document.createElement('button');b.className='plan';b.textContent=name;
- b.onclick=()=>{if(belt){$('now').textContent='Stop the belt before changing plans.';return}if(level(name)>store.get('done',0)+1){$('now').textContent=`Finish Level ${level(name)-1} to unlock this one.`;return}plan=plan===name?null:name;if(plan&&level(name)&&$('key').value)find(trails[level(name)-1][1]);document.querySelectorAll('.plan').forEach(x=>x.classList.toggle('on',x.textContent===plan));$('now').textContent=plan?p.length+' steps. Press Start belt.':'Free walk.'};$('plans').append(b)}
+function apply(i){seg=i;const[m,s,n]=plans[plan][i];setSpeed(s);setIncline(n);$('now').textContent=`Step ${i+1} of ${plans[plan].length}: ${m} min at ${Math.min(s,cap())} km/h, incline ${n}`;say(`${plans[plan][i][3]}. ${m} minutes at ${Math.min(s,cap())} kilometres per hour`)}
+const shape=p=>p.map(x=>{const e=document.createElement('i');e.style.flex=x[0];e.style.height=Math.min(46,x[1]*4+x[2]*3)+'px';return e});
+let chosen,timer;
+function pick(name){const p=plans[name],locked=level(name)>store.get('done',0)+1;chosen=name;
+ $('stitle').textContent=name.replace(/, \d+ min$/,'');
+ $('sinfo').textContent=belt?'Stop the belt before changing workouts.':locked?`Locked. Finish Level ${level(name)-1} first.`:`${mins(p)} min, up to ${Math.min(cap(),Math.max(...p.map(x=>x[1])))} km/h, incline up to ${Math.max(...p.map(x=>x[2]))}`;
+ $('sshape').replaceChildren(...shape(p));
+ $('ssteps').replaceChildren(...p.map(x=>{const li=document.createElement('li');li.textContent=`${x[3]}: ${x[0]} min, ${Math.min(x[1],cap())} km/h, incline ${x[2]}`;return li}));
+ $('sgo').hidden=belt||locked;$('sgo').textContent=cp?'Start workout':'Connect and start';$('sheet').showModal()}
+function cancelCount(){clearInterval(timer);$('count').hidden=true}
+$('sno').onclick=()=>$('sheet').close();$('cancel').onclick=cancelCount;
+$('sgo').onclick=async()=>{$('sheet').close();go('walk');plan=chosen;paused=false;seg=-1;planT=0;coach();
+ if(level(plan)&&$('key').value)find(trails[level(plan)-1][1]);
+ if(!cp)await $('connect').onclick();if(!cp)return;
+ let n=3;$('num').textContent=n;$('count').hidden=false;
+ timer=setInterval(()=>{if(--n)return $('num').textContent=n;cancelCount();if(cp)$('start').click()},1000)};
+function card(name,label){const b=document.createElement('button');b.className='plan';b.dataset.k=name;b.textContent=label;b.onclick=()=>pick(name);return b}
+for(const[gi,[g,list]]of Object.entries(groups).entries()){const h=document.createElement('h2');h.textContent=g;$('plans').append(h);
+ for(const[name,p]of Object.entries(list)){const b=card(name,name);b.classList.add('g'+gi);const i=document.createElement('small'),sh=document.createElement('div');
+  i.textContent=`${mins(p)} min, up to ${Math.max(...p.map(x=>x[1]))} km/h, incline ${Math.max(...p.map(x=>x[2]))}`;sh.className='shape';
+  sh.append(...shape(p));b.append(i,sh);$('plans').append(b)}}
+Object.keys(plans).filter(level).forEach(n=>{const b=card(n,''),t=document.createElement('span');t.textContent=n.replace(/^Level \d: /,'');b.append(t);b.dataset.n=level(n);$('trailmap').prepend(b)});
+function coach(){$('coach').hidden=!plan;if(!plan)return;const p=plans[plan];let end=0,i=0;for(;i<p.length-1;i++){end+=p[i][0]*60;if(planT<end)break}if(i===p.length-1)end+=p[i][0]*60;
+ const rem=Math.max(0,Math.ceil(end-planT)),n=p[i+1];$('step').textContent=p[i][3];$('left').textContent=Math.floor(rem/60)+':'+String(rem%60).padStart(2,'0');
+ $('stepbar').style.width=Math.min(100,planT/(mins(p)*60)*100)+'%';$('upnext').textContent=n?`Next: ${n[3]}, ${Math.min(n[1],cap())} km/h, incline ${n[2]}`:'Last step'}
 function showLog(){const l=store.get('log',[]);$('log').innerHTML=l.length?l.slice(0,10).map(w=>`<div>${w.d}: ${w.m} min, ${w.km} km</div>`).join(''):'<small>Finished walks show up here.</small>';progress()}
 
 const say=t=>{if($('voice').checked&&window.speechSynthesis)speechSynthesis.speak(new SpeechSynthesisUtterance(t))};
@@ -147,13 +201,9 @@ const wake=()=>navigator.wakeLock?.request('screen').catch(()=>{});
 document.addEventListener('visibilitychange',()=>{if(belt&&!document.hidden)wake()});
 $('pause').onclick=()=>{if(!belt)return;send(8,2);belt=false;paused=true;speed=0;$('spd').textContent='0.0';player?.pauseVideo();$('now').textContent='Paused. Press Start belt to carry on.'};
 $('surprise').onclick=()=>{$('scene').selectedIndex=Math.floor(Math.random()*$('scene').length);player?.loadVideoById($('scene').value)};
-const towns=[["Trakai",28],["Kaunas",105],["Klaipėda",310]];
 function progress(){
- const total=store.get('total',0),next=towns.find(t=>total<t[1]);
- $('marker').style.left=Math.min(100,total/3.1)+'%';
- $('journey').textContent=next?`${total.toFixed(1)} km from Vilnius. ${(next[1]-total).toFixed(1)} km to ${next[0]}.`:'You reached Klaipėda!';
  const l=store.get('log',[]),mon=new Date();mon.setHours(0,0,0,0);mon.setDate(mon.getDate()-(mon.getDay()+6)%7);
- const wk=l.filter(w=>w.t>=+mon).reduce((a,w)=>a+ +w.km,0),goal=+$('goal').value||15;
+ const wk=l.filter(w=>w.t>=+mon).reduce((a,w)=>a+ +w.km,0),goal=+$('goal').value||7;
  $('week').max=goal;$('week').value=Math.min(wk,goal);
  const days=new Set(l.map(w=>new Date(w.t).toDateString())),d=new Date();let streak=0;
  if(!days.has(d.toDateString()))d.setDate(d.getDate()-1);
@@ -161,9 +211,17 @@ function progress(){
  const week7=[...Array(7)].map((_,i)=>{const x=new Date();x.setDate(x.getDate()-6+i);const k=l.filter(w=>new Date(w.t).toDateString()===x.toDateString()).reduce((s,w)=>s+ +w.km,0);return{d:x.toLocaleDateString('en',{weekday:'short'}),k,n:Math.round(k*1350)}});
  const max=Math.max(3000,...week7.map(x=>x.n));
  $('chart').innerHTML=week7.map(x=>`<div title="about ${x.n} steps"><i class="${x.n?'has':''}" style="height:${x.n/max*90}px"></i>${x.d}</div>`).join('');
- const km0=week7[6].k,daily=goal/7;$('today').textContent=km0.toFixed(1);$('ringtext').textContent=`of ${daily.toFixed(1)} km`;$('ring').style.setProperty('--p',Math.min(100,km0/daily*100));
+ const tl=l.filter(w=>new Date(w.t).toDateString()===new Date().toDateString()),sum=(x,f)=>x.reduce((t,w)=>t+ +w[f],0);
+ const xp=sum(l,'m')*10+l.filter(w=>w.f).length*100,lv=Math.floor(xp/500)+1;
+ $('lvl').textContent=lv;$('rank').textContent=`Level ${lv} ${['Stroller','Walker','Hiker','Trailblazer','Summiter'][Math.min(4,Math.floor((lv-1)/3))]}`;
+ $('xpbar').style.width=xp%500/5+'%';$('xptext').textContent=`${500-xp%500} XP to level ${lv+1}`;$('streak').textContent=streak;
+ const quests=[['Walk 10 minutes',sum(tl,'m'),10,'min'],['Cover 1 km',sum(tl,'km'),1,'km'],['Finish a workout',tl.filter(w=>w.f).length,1,'']];
+ const first=quests.findIndex(q=>q[1]<q[2]);
+ $('quests').innerHTML=quests.map(([n,v,g,u],i)=>`<div class="quest"><div class="coin ${v>=g?'done':i===first?'next':''}">${v>=g?'✓':i+1}</div><div><b>${n}</b><br><small>${v>=g?'Done':u?`${+v.toFixed(1)} of ${g} ${u}`:'Not yet'}</small></div></div>`).join('');
+ const badges=[['First steps','1',l.length>0],['On a roll','3',streak>=3],['Ten walks','10',l.length>=10],['10 km club','10k',sum(l,'km')>=10],['Hill hero','▲',store.get('done',0)>=3],['Summit','★',store.get('done',0)>=6]];
+ $('badges').innerHTML=badges.map(([n,c,ok])=>`<div><div class="coin ${ok?'done':''}">${c}</div>${n}</div>`).join('');
  $('weektext').textContent=`${wk.toFixed(1)} of ${goal} km. Streak: ${streak} day${streak===1?'':'s'}.`}
-$('goal').value=store.get('goal',15);$('goal').onchange=()=>{store.set('goal',+$('goal').value);progress()};
+$('goal').value=store.get('goal',7);$('goal').onchange=()=>{store.set('goal',+$('goal').value);progress()};
 
 $('key').value=store.get('key','');$('key').onchange=()=>store.set('key',$('key').value.trim());
 async function find(place){const key=$('key').value.trim(),say2=t=>$('status').textContent=t;
@@ -181,13 +239,13 @@ showLog();
 
 const go=t=>{document.body.dataset.tab=t;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.t===t));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===t));scrollTo(0,0)};
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));go('home');
-[...$('plans').children].filter(b=>level(b.textContent)).forEach(b=>{b.dataset.n=level(b.textContent);$('trailmap').append(b)});
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-v]').forEach(x=>{x.classList.toggle('on',x===b);$(x.dataset.v).hidden=x!==b})});
 setInterval(()=>{document.body.classList.toggle('moving',belt);const d=store.get('done',0);[...$('trailmap').children].forEach(b=>b.dataset.s=b.dataset.n<=d?'done':b.dataset.n==d+1?'next':'locked')},500);
 setInterval(()=>{const now=Date.now(),dt=(now-last)/1000;last=now;if(!belt||speed<=0)return;
  secs+=dt;km+=speed*dt/3600;$('time').textContent=Math.floor(secs/60)+':'+String(Math.floor(secs%60)).padStart(2,'0');$('dist').textContent=km.toFixed(2);
- const rates=player?.getAvailablePlaybackRates?.();if(rates){const want=speed/4.5;player.setPlaybackRate(rates.reduce((a,b)=>Math.abs(b-want)<Math.abs(a-want)?b:a))}
+ const rates=player?.getAvailablePlaybackRates?.();if(rates){player.setPlaybackRate(speed<2.2?0.75:speed>5.2?1.25:1)}
  if(!$('rec').checked){const t=store.get('hills',{})[vid()];if(t){const p=t.filter(x=>x[0]<=player.getCurrentTime()).pop();if(p&&p[1]!==incline)setIncline(p[1])}}
  if(plan&&seg>=0){planT+=dt;let end=0,i=0;const p=plans[plan];for(;i<p.length;i++){end+=p[i][0]*60;if(planT<end)break}
-  if(i===p.length){if(level(plan))store.set('done',Math.max(store.get('done',0),level(plan)));$('stop').click();$('now').textContent='Workout done.'}else if(i!==seg)apply(i)}
+  if(i===p.length){if(level(plan))store.set('done',Math.max(store.get('done',0),level(plan)));finished=true;$('stop').click();finished=false;planT=0;seg=-1;coach();$('now').textContent='Workout done. +100 XP'}else{if(i!==seg)apply(i);coach()}}
 },1000);
 </script><script type="module" src="sync.js"></script></body></html>
