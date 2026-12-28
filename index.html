@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Trailpad</title>
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg"><meta name="theme-color" content="#14271f">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef5ff;--card:#fff;--ink:#25304f;--mute:#66708f;--a:#ffb4a2;--b:#bfe3d0;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#171c2e;--card:#232a43;--ink:#f0f3ff;--mute:#a7b0d0;--b:#3f6b5a;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px Nunito,system-ui,sans-serif;padding-bottom:96px}
+main{max-width:640px;margin:auto;padding:16px}
+h2,.stats b,#today{font-family:Fredoka,system-ui,sans-serif;font-weight:600}h2{font-size:1.15rem;margin:26px 0 8px}
+#today{font-size:2.4rem}small,.stats span{color:var(--mute)}
+.card,.stats{background:var(--card);border-radius:24px;padding:16px}
+#chart{display:flex;gap:10px;height:110px;align-items:flex-end;margin-top:8px;text-align:center;font-size:.8rem}
+#chart div{flex:1}#chart i{display:block;background:var(--b);border-radius:99px;min-height:12px;margin-bottom:4px}#chart div:last-child i{background:var(--a)}
+#video{aspect-ratio:16/9;background:#000;border-radius:24px;overflow:hidden;margin-top:12px}#video>*{width:100%;height:100%}
+button,select,input{font:inherit;color:var(--ink);background:var(--card);border:0;border-radius:99px;padding:12px 18px;min-height:46px;box-sizing:border-box}
+input[type=checkbox]{min-height:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}.row>select,.row>input[id=url],.row>#place,.row>#key{flex:1;min-width:0}
+.go{background:var(--a);color:#25304f;font-weight:700}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;padding:14px 4px}.stats b{display:block;font-size:1.6rem}
+.track{position:relative;height:10px;background:var(--card);border-radius:99px;margin:30px 14px 12px}#marker{position:absolute;top:-22px;font-style:normal;font-size:26px;transform:translateX(-50%)}
+progress{width:100%;height:14px;accent-color:var(--a)}
+.plan{display:block;width:100%;text-align:left;margin-bottom:8px}.plan.on{background:var(--b)}
+#stop{position:fixed;left:16px;right:16px;bottom:16px;background:#d9434f;color:#fff;font:600 1.3rem Fredoka,system-ui,sans-serif;padding:18px}
+</style></head><body><main>
+<section class="card"><div id="today">Your steps</div><small>Example data. Real steps arrive in the Android app.</small><div id="chart"></div></section>
+<div id="video"><div id="player"></div></div>
+<h2>Family</h2><section class="card"><button id="signin" class="go">Sign in to sync</button>
+<div id="fam" hidden><div id="board"></div><div class="row"><button id="create">Start a family</button><button id="invite">Copy invite code</button></div><div class="row"><input id="code" placeholder="Invite code"><button id="join">Join</button></div></div><small id="syncmsg"></small></section>
+<h2>Where do you want to walk?</h2>
+<div class="row"><button data-p="Kyoto">Kyoto</button><button data-p="Swiss Alps">Alps</button><button data-p="Iceland">Iceland</button><button data-p="Vilnius">Vilnius</button></div>
+<div class="row"><input id="place" placeholder="Or type a place"><button id="find" class="go">Find walks</button></div>
+<details><summary>Video search setup</summary><div class="row"><input id="key" type="password" placeholder="YouTube API key"></div><small>Free key from Google Cloud with YouTube Data API v3 turned on. Saved on this device.</small></details>
+<div class="row"><select id="scene"></select></div>
+<div class="row"><input id="url" placeholder="Paste any YouTube link"><button id="load">Play link</button></div>
+<div class="row"><button class="go" id="connect">Connect treadmill</button><small id="status">Not connected</small></div>
+<div class="stats">
+<div><b id="spd">0.0</b><span>km/h</span></div><div><b id="inc">0</b><span>incline %</span></div>
+<div><b id="time">0:00</b><span>time</span></div><div><b id="dist">0.00</b><span>km</span></div></div>
+<div class="row"><button id="start" class="go">Start belt</button><button data-s="-0.5">Slower</button><button data-s="0.5">Faster</button><button data-i="-1">Incline down</button><button data-i="1">Incline up</button></div>
+<div class="row"><label>Speed limit (km/h) <input id="cap" type="number" min="1" max="12" step="0.1" value="6.4"></label></div>
+<small>6.4 is the maximum with the handlebar down. Raise the handlebar before going higher.</small>
+<div class="row"><button id="pause">Pause</button><button id="surprise">Surprise scenery</button><label><input id="voice" type="checkbox" checked> Voice coach</label></div>
+<label class="row"><input id="rec" type="checkbox"> Record hills for this video</label><small>Tick it, then press Incline up or down as the path climbs and falls. Untick it, and that video sets the incline itself from then on.</small>
+<h2>Walk across Lithuania</h2><div class="track"><i id="marker">👣</i></div><small id="journey"></small>
+<h2>This week</h2><div class="row"><label>Goal (km) <input id="goal" type="number" min="1" value="15"></label></div><progress id="week"></progress><br><small id="weektext"></small>
+<h2>Workout plans</h2><p><small>Coach's tips: do three trail walks a week with a rest day between. You should be able to talk, but not sing. Move up a level once one feels comfortable. Stop if you feel pain, dizziness or chest discomfort.</small></p><small id="now">Pick one, then press Start belt.</small><div id="plans"></div>
+<h2>Your walks</h2><div id="log"></div>
+</main><button id="stop">Stop belt</button>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+const $=id=>document.getElementById(id);
+const store={get:(k,d)=>{try{return JSON.parse(localStorage[k])??d}catch{return d}},set:(k,v)=>{try{localStorage[k]=JSON.stringify(v)}catch{}}};
+// [minutes, km/h, incline %]
+const plans={
+"Easy stroll, 20 min":[[3,2.5,0],[14,3.5,0],[3,2.5,0]],
+"Work-desk walk, 45 min":[[5,2,0],[35,2.8,0],[5,2,0]],
+"Hill climb, 30 min":[[5,3.5,0],[5,4,3],[5,4,6],[5,4,9],[5,4,4],[5,3,0]],
+"Intervals, 24 min":[[4,3.5,0],...Array(4).fill([[2,6,1],[2,3.5,0]]).flat(),[4,3,0]],
+"First jog, 21 min (handlebar up)":[[5,4.5,0],...Array(5).fill([[1,7.5,0],[2,4.5,0]]).flat(),[1,3,0]]};
+// name, search place, km/h, minutes per hill, incline profile
+const trails=[["Forest path","Forest trail",3.5,2,[0,1,2,1,2,1,0]],["Lakeside","Lake Bled",3.8,2,[1,2,3,2,1,3,2,1,1]],["Rolling hills","Tuscany hills",4,3,[1,3,4,2,4,3,5,2,1]],["Waterfall climb","Plitvice waterfalls",4.2,3,[2,3,5,3,6,4,5,3,2,1]],["Mountain pass","Dolomites hike",4.3,3,[2,4,5,7,5,6,7,5,3,2,1]],["Summit day","Swiss Alps summit hike",4.5,3,[2,4,6,7,8,6,9,7,8,5,3,2]]];
+trails.forEach(([n,,v,m,h],i)=>plans[`🍃 Level ${i+1}: ${n}, ${10+m*h.length} min`]=[[5,3,0],...h.map(x=>[m,v,x]),[5,3,0]]);
+const level=name=>+(name.match(/Level (\d)/)?.[1]||0);
+const scenes=[["Grindelwald, Switzerland","QzteC7U9R-I"],["Lake Lugano","ssoaEwdRc6E"],["Swiss mix","bJ4vS0febyg"],["Sunny forest trail","RM_Btl6QDgg"],["Männlichen mountain path","zsp2XG8lPyw"]];
+let player,cp,queue=Promise.resolve(),range={min:1,max:12.2},speed=0,target=2,incline=0,belt=false,paused=false,secs=0,km=0,plan=null,seg=-1,planT=0,last=Date.now();
+
+scenes.forEach(([n,id])=>$('scene').add(new Option(n,id)));
+window.onYouTubeIframeAPIReady=()=>player=new YT.Player('player',{videoId:scenes[0][1],playerVars:{playsinline:1,rel:0},events:{onError:()=>$('status').textContent="That video can't be embedded. Pick another."}});
+$('scene').onchange=e=>player?.loadVideoById(e.target.value);
+$('load').onclick=()=>{const m=$('url').value.match(/(?:v=|youtu\.be\/|live\/|shorts\/)([\w-]{11})/);m?player?.loadVideoById(m[1]):$('status').textContent="That doesn't look like a YouTube video link."};
+
+function send(...bytes){if(!cp)return;queue=queue.then(()=>cp.writeValueWithResponse(new Uint8Array(bytes))).catch(e=>$('status').textContent='Command failed: '+e.message);return queue}
+const cap=()=>Math.min(+$('cap').value||6.4,range.max);
+function setSpeed(v){target=Math.max(range.min,Math.min(v,cap()));const n=Math.round(target*100);if(belt)send(2,n&255,n>>8)}
+function setIncline(v){incline=Math.max(0,Math.min(9,v));const n=incline*10;send(3,n&255,n>>8);$('inc').textContent=incline}
+
+$('connect').onclick=async()=>{
+ if(!navigator.bluetooth){$('status').textContent='This browser has no Web Bluetooth. Use Chrome on Android or desktop.';return}
+ try{
+  const dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'URTM'},{services:[0x1826]}],optionalServices:[0x1826]});
+  dev.addEventListener('gattserverdisconnected',()=>{cp=null;belt=false;$('status').textContent='Disconnected. Use the remote to control the belt.'});
+  const s=await(await dev.gatt.connect()).getPrimaryService(0x1826);
+  try{const r=await(await s.getCharacteristic(0x2ad4)).readValue();range={min:r.getUint16(0,true)/100,max:r.getUint16(2,true)/100}}catch{}
+  const data=await s.getCharacteristic(0x2acd);
+  data.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value,f=v.getUint16(0,true);let o=2;
+   if(!(f&1)){speed=v.getUint16(o,true)/100;o+=2;$('spd').textContent=speed.toFixed(1)}
+   if(f&2)o+=2;if(f&4)o+=3;if(f&8)$('inc').textContent=Math.round(v.getInt16(o,true)/10)});
+  await data.startNotifications();
+  cp=await s.getCharacteristic(0x2ad9);await cp.startNotifications();
+  cp.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;if(v.getUint8(2)!==1)$('status').textContent='The treadmill refused a command.'});
+  await send(0);$('status').textContent='Connected to '+dev.name;
+ }catch(e){$('status').textContent="Couldn't connect: "+e.message+'. Close the UREVO app and try again.'}
+};
+$('start').onclick=()=>{if(!cp){$('status').textContent='Connect the treadmill first.';return}
+ if(belt)return;send(0);send(7);belt=true;if(!paused){seg=-1;planT=0;secs=0;km=0;target=2}paused=false;wake();player?.playVideo();
+ setTimeout(()=>{if(belt){if(plan)apply(Math.max(seg,0));else setSpeed(target)}},4000)};
+$('stop').onclick=()=>{send(8,1);player?.pauseVideo();if(secs>30){const l=store.get('log',[]);l.unshift({t:Date.now(),d:new Date().toLocaleDateString(),m:Math.round(secs/60),km:km.toFixed(2)});store.set('log',l.slice(0,400));store.set('total',store.get('total',0)+km);say('Walk saved. Nice work.');showLog()}secs=0;paused=false;belt=false;speed=0;$('spd').textContent='0.0'};
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>setSpeed(target+ +b.dataset.s));
+document.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{setIncline(incline+ +b.dataset.i);if($('rec').checked)record()});
+const vid=()=>player?.getVideoData?.().video_id;
+function record(){const id=vid();if(!id)return;const h=store.get('hills',{}),t=player.getCurrentTime();h[id]=[...(h[id]||[]).filter(p=>p[0]<t),[t,incline]];store.set('hills',h)}
+
+function apply(i){seg=i;const[m,s,n]=plans[plan][i];setSpeed(s);setIncline(n);$('now').textContent=`Step ${i+1} of ${plans[plan].length}: ${m} min at ${Math.min(s,cap())} km/h, incline ${n}`;say(`${m} minutes at ${Math.min(s,cap())} kilometres per hour`)}
+for(const[name,p]of Object.entries(plans)){const b=document.createElement('button');b.className='plan';b.textContent=name;
+ b.onclick=()=>{if(belt){$('now').textContent='Stop the belt before changing plans.';return}if(level(name)>store.get('done',0)+1){$('now').textContent=`Finish Level ${level(name)-1} to unlock this one.`;return}plan=plan===name?null:name;if(plan&&level(name)&&$('key').value)find(trails[level(name)-1][1]);document.querySelectorAll('.plan').forEach(x=>x.classList.toggle('on',x.textContent===plan));$('now').textContent=plan?p.length+' steps. Press Start belt.':'Free walk.'};$('plans').append(b)}
+function showLog(){const l=store.get('log',[]);$('log').innerHTML=l.length?l.slice(0,10).map(w=>`<div>${w.d}: ${w.m} min, ${w.km} km</div>`).join(''):'<small>Finished walks show up here.</small>';progress()}
+
+const say=t=>{if($('voice').checked&&window.speechSynthesis)speechSynthesis.speak(new SpeechSynthesisUtterance(t))};
+const wake=()=>navigator.wakeLock?.request('screen').catch(()=>{});
+document.addEventListener('visibilitychange',()=>{if(belt&&!document.hidden)wake()});
+$('pause').onclick=()=>{if(!belt)return;send(8,2);belt=false;paused=true;speed=0;$('spd').textContent='0.0';player?.pauseVideo();$('now').textContent='Paused. Press Start belt to carry on.'};
+$('surprise').onclick=()=>{$('scene').selectedIndex=Math.floor(Math.random()*$('scene').length);player?.loadVideoById($('scene').value)};
+const towns=[["Trakai",28],["Kaunas",105],["Klaipėda",310]];
+function progress(){
+ const total=store.get('total',0),next=towns.find(t=>total<t[1]);
+ $('marker').style.left=Math.min(100,total/3.1)+'%';
+ $('journey').textContent=next?`${total.toFixed(1)} km from Vilnius. ${(next[1]-total).toFixed(1)} km to ${next[0]}.`:'You reached Klaipėda!';
+ const l=store.get('log',[]),mon=new Date();mon.setHours(0,0,0,0);mon.setDate(mon.getDate()-(mon.getDay()+6)%7);
+ const wk=l.filter(w=>w.t>=+mon).reduce((a,w)=>a+ +w.km,0),goal=+$('goal').value||15;
+ $('week').max=goal;$('week').value=Math.min(wk,goal);
+ const days=new Set(l.map(w=>new Date(w.t).toDateString())),d=new Date();let streak=0;
+ if(!days.has(d.toDateString()))d.setDate(d.getDate()-1);
+ while(days.has(d.toDateString())){streak++;d.setDate(d.getDate()-1)}
+ $('weektext').textContent=`${wk.toFixed(1)} of ${goal} km. Streak: ${streak} day${streak===1?'':'s'}.`}
+$('goal').value=store.get('goal',15);$('goal').onchange=()=>{store.set('goal',+$('goal').value);progress()};
+$('chart').innerHTML=[['Tue',4200],['Wed',6100],['Thu',3500],['Fri',7800],['Sat',5200],['Sun',2900],['Mon',6400]].map(([d,n])=>`<div title="${n} steps"><i style="height:${n/100}px"></i>${d}</div>`).join('');
+$('key').value=store.get('key','');$('key').onchange=()=>store.set('key',$('key').value.trim());
+async function find(place){const key=$('key').value.trim(),say2=t=>$('status').textContent=t;
+ if(!place)return;if(!key){document.querySelector('details').open=true;$('key').focus();return say2('Add your YouTube API key first.')}
+ say2('Looking for walks in '+place+'…');
+ try{const q=new URLSearchParams({part:'snippet',type:'video',videoEmbeddable:'true',videoDuration:'long',maxResults:10,q:place+' 4K walking tour',key});
+  const res=await fetch('https://www.googleapis.com/youtube/v3/search?'+q),j=await res.json();
+  if(!res.ok)throw Error(j.error?.message);if(!j.items.length)return say2('No walks found. Try another place.');
+  $('scene').replaceChildren(...j.items.map(v=>{const t=document.createElement('textarea');t.innerHTML=v.snippet.title;return new Option(t.value,v.id.videoId)}));
+  player?.loadVideoById($('scene').value);say2(j.items.length+' walks found in '+place+'.')}
+ catch(e){say2('Search failed: '+e.message)}}
+$('find').onclick=()=>find($('place').value.trim());document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>find(b.dataset.p));
+showLog();
+
+setInterval(()=>{const now=Date.now(),dt=(now-last)/1000;last=now;if(!belt||speed<=0)return;
+ secs+=dt;km+=speed*dt/3600;$('time').textContent=Math.floor(secs/60)+':'+String(Math.floor(secs%60)).padStart(2,'0');$('dist').textContent=km.toFixed(2);
+ const rates=player?.getAvailablePlaybackRates?.();if(rates){const want=speed/4.5;player.setPlaybackRate(rates.reduce((a,b)=>Math.abs(b-want)<Math.abs(a-want)?b:a))}
+ if(!$('rec').checked){const t=store.get('hills',{})[vid()];if(t){const p=t.filter(x=>x[0]<=player.getCurrentTime()).pop();if(p&&p[1]!==incline)setIncline(p[1])}}
+ if(plan&&seg>=0){planT+=dt;let end=0,i=0;const p=plans[plan];for(;i<p.length;i++){end+=p[i][0]*60;if(planT<end)break}
+  if(i===p.length){if(level(plan))store.set('done',Math.max(store.get('done',0),level(plan)));$('stop').click();$('now').textContent='Workout done.'}else if(i!==seg)apply(i)}
+},1000);
+</script><script type="module" src="sync.js"></script></body></html>
