@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Trailpad overlay</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Browser source, about 480 by 340. Add #demo in place of the code to position it. */
+*{box-sizing:border-box;margin:0}body{font:600 16px/1.2 Inter,system-ui,sans-serif;color:#fff;overflow:hidden;background:transparent}
+#box{position:absolute;left:12px;bottom:12px;width:min(456px,calc(100vw - 24px));opacity:0;transform:translateY(14px);transition:opacity .4s,transform .4s}#box.on{opacity:1;transform:none}
+.pan{background:rgb(16 24 20/.86);border-radius:20px;overflow:hidden}
+#hill{display:block;width:100%;height:54px}
+.nums{display:flex;gap:18px;align-items:flex-end;padding:2px 18px 14px}.nums div{line-height:1}.nums b{display:block;font-size:26px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.nums span{font-size:13px;color:#c5d0c9}.nums .main b{font-size:44px;color:#ffd23f}
+#vote{margin-bottom:10px;padding:14px 18px}#vote h1{font-size:17px;display:flex;justify-content:space-between}#vote h1 span{color:#ffd23f;font-variant-numeric:tabular-nums}
+.opt{position:relative;display:flex;justify-content:space-between;padding:9px 12px;margin-top:8px;border-radius:10px;background:rgb(255 255 255/.1);overflow:hidden}.opt i{position:absolute;inset:0 auto 0 0;background:#1f8f68;transition:width .5s}.opt span{position:relative}
+#won{margin-bottom:10px;padding:14px 18px;font-size:19px}[hidden]{display:none!important}
+</style></head><body>
+<div id="box"><div class="pan" id="vote" hidden><h1>Pick my next hill in chat <span id="left"></span></h1><div id="opts"></div></div><div class="pan" id="won" hidden></div>
+<div class="pan"><svg id="hill" viewBox="0 0 456 54" preserveAspectRatio="none" aria-hidden="true"></svg><div class="nums"><div class="main"><b id="v"></b><span id="vt">km/h</span></div><div><b id="km"></b><span>km</span></div><div><b id="t"></b><span>time</span></div><div><b id="st"></b><span>steps</span></div><div id="hrb" hidden><b id="hr"></b><span>pulse</span></div></div></div></div>
+<script type="module">
+const $=i=>document.getElementById(i),clock=s=>{const h=Math.floor(s/3600),m=Math.floor(s/60)%60,q=String(Math.floor(s%60)).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${q}`:`${m}:${q}`};
+let d=null,got=0,pts=[],x=0,inc=0;
+// the hill rolls past at walking speed and rises with the incline
+function draw(now){requestAnimationFrame(draw);if(!d)return;const dt=Math.min(.1,(now-(draw.t||now))/1000);draw.t=now;const v=d.paused?0:d.v;x+=v*dt*7;inc+=(d.inc-inc)*dt*.6;
+ while(!pts.length||pts.at(-1)[0]<x+470)pts.push([(pts.at(-1)?.[0]??x-10)+6,36]);for(const p of pts)if(p[0]>x+228)p[1]=36-inc*3+Math.sin(p[0]/37)*3+Math.sin(p[0]/15)*1.2;while(pts[1]?.[0]<x)pts.shift();
+ const l=pts.map((p,i)=>(i?'L':'M')+(p[0]-x).toFixed(1)+' '+p[1].toFixed(1)).join(''),me=pts.find(p=>p[0]>=x+228);
+ $('hill').innerHTML=`<path d="${l}L470 54L0 54Z" fill="#1f8f68" opacity=".45"/><path d="${l}" fill="none" stroke="#7fe0b8" stroke-width="3"/><circle cx="228" cy="${(me?.[1]??30)-1}" r="8" fill="#ffd23f" stroke="#fff" stroke-width="3"/>`}
+function show(n){d=n&&n.on?n:null;got=Date.now();$('box').classList.toggle('on',!!d);if(d)paint()}
+function paint(){const age=d.paused?0:(Date.now()-got)/1000;$('v').textContent=d.paused?'Break':d.v.toFixed(1);$('vt').textContent=d.paused?'back soon':d.inc?`km/h, ${d.inc}% hill`:'km/h';$('km').textContent=d.km.toFixed(2);$('t').textContent=clock(d.secs+age);$('st').textContent=d.steps.toLocaleString('en');$('hrb').hidden=!d.hr;$('hr').textContent=d.hr||'';
+ const w=d.vote,left=w?Math.max(0,Math.round(w.left-(Date.now()-got)/1000)):0;$('vote').hidden=!w;if(w){$('left').textContent=left+' s';const tot=w.c.reduce((a,b)=>a+b,0)||1;if($('opts').children.length!==w.n.length)$('opts').innerHTML=w.n.map(()=>'<div class="opt"><i></i><span></span><span></span></div>').join('');[...$('opts').children].forEach((o,i)=>{o.children[0].style.width=w.c[i]/tot*100+'%';o.children[1].textContent=`${i+1}  ${w.n[i]}`;o.children[2].textContent=w.c[i]})}
+ $('won').hidden=!d.won;$('won').textContent=d.won?'Chat picked: '+d.won:''}
+setInterval(()=>{if(!d)return;if(code!=='demo'&&Date.now()-got>45000)return show(null);paint()},500);requestAnimationFrame(draw);
+const code=location.hash.slice(1);
+if(code==='demo'){let s=600;const go=()=>{s+=4;show({on:true,v:3.6,inc:Math.floor(s/20)%5,km:s*.001,secs:s,steps:Math.round(s*1.35),...(s%60<36&&{vote:{left:40-s%60,n:['Flat 0%','Rolling 3%','Steep 5%'],c:[4,9,s%7]}})})};go();setInterval(go,4000)}
+else if(code){const V='https://www.gstatic.com/firebasejs/11.0.2/firebase-',[{initializeApp},F,{default:c}]=await Promise.all([import(V+'app.js'),import(V+'firestore.js'),import('./config.js')]);
+ F.onSnapshot(F.doc(F.getFirestore(initializeApp(c)),'live',code),s=>{const n=s.data(),old=n?.at&&Date.now()-n.at.toMillis()>120000;show(old?null:n)},e=>console.error('Trailpad overlay:',e.message))}
+</script></body></html>

@@ -10,7 +10,7 @@ async function start(){
   const app=initializeApp(config),auth=A.getAuth(app),db=F.getFirestore(app);
   let user,family,unsub,ready=false,later;
   const me=()=>F.doc(db,'users',user.uid),member=c=>F.doc(db,'families',c,'members',user.uid);
-  const KEYS=['log','total','done','goal','hills','game','custom'];
+  const KEYS=['log','total','done','goal','hills','game','custom','plan'];
   async function push(){
     if(!ready)return;
     const data={};KEYS.forEach(k=>data[k]=store.get(k,null));
@@ -56,7 +56,9 @@ async function start(){
     const log=[...new Map([...(c.log||[]),...store.get('log',[])].map(w=>[w.t,w])).values()].sort((a,b)=>b.t-a.t).slice(0,2000);
     save('log',log);save('total',Math.max(c.total||0,store.get('total',0)));save('done',Math.max(c.done||0,store.get('done',0)));save('goal',c.goal||store.get('goal',7));save('hills',{...c.hills,...store.get('hills',{})});
     const by={};for(const w of[...(c.custom||[]),...store.get('custom',[])])if(!by[w.id]||w.u>by[w.id].u)by[w.id]=w;save('custom',Object.values(by));
+    const pl=store.get('plan',null);if(c.plan&&(!pl||c.plan.u>(pl.u||0)))save('plan',c.plan);
     const mine=store.get('game',null);if(c.game&&(!mine||(c.game.u||0)>(mine.u||0)))save('game',c.game);
+    cloudLive=(code,p)=>F.setDoc(F.doc(db,'live',code),{...p,uid:u.uid,at:F.serverTimestamp()});
     ready=true;await push();watch();refresh();msg(`Synced as ${u.displayName||u.email}`);
   }
   A.onAuthStateChanged(auth,run(async u=>{if(!u)return msg('');if(user?.uid!==u.uid)await signedIn(u)}));

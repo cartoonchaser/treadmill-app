@@ -20,11 +20,13 @@ import org.json.JSONObject
 import java.util.UUID
 
 /**
- * A plain Bluetooth pipe: search, connect, listen, write. What the bytes mean is decided by the page (app.js),
+ * A plain Bluetooth pipe, used once for the treadmill and once for a heart rate strap: search, connect, listen, write. What the bytes mean is decided by the page (app.js),
  * so support for a treadmill can be fixed without installing a new app. Everything runs on the main thread.
  */
 @SuppressLint("MissingPermission")
-class Treadmill(private val context: Context, private val emit: (JSONObject) -> Unit) {
+class Treadmill(private val context: Context, private val tag: String, private val send: (JSONObject) -> Unit) {
+    private fun emit(event: JSONObject) = send(event.put("dev", tag))
+
     private class Op(val run: (BluetoothGatt) -> Boolean, val done: (ByteArray?, String?) -> Unit)
 
     private val main = Handler(Looper.getMainLooper())
@@ -38,14 +40,14 @@ class Treadmill(private val context: Context, private val emit: (JSONObject) -> 
     private var discovering = false
     private var scanning: ScanCallback? = null
     private val slow = Runnable { finishOp(null, "The treadmill did not answer") }
-    private val setupTimeout = Runnable { fail("The treadmill took too long to connect") }
+    private val setupTimeout = Runnable { fail("It took too long to connect") }
     private val scanEnd = Runnable { stopScan(); emit(JSONObject().put("ev", "scanEnd")) }
 
     private fun adapter() = context.getSystemService(BluetoothManager::class.java)?.adapter
     fun available() = adapter() != null
     fun enabled() = adapter()?.isEnabled == true
 
-    fun scan(done: (JSONObject?, String?) -> Unit) {
+    fun scan(seconds: Int, done: (JSONObject?, String?) -> Unit) {
         stopScan()
         close()
         seen.clear()
@@ -72,7 +74,7 @@ class Treadmill(private val context: Context, private val emit: (JSONObject) -> 
             scanning = null
             return done(null, "Couldn't search: ${started.exceptionOrNull()?.message}")
         }
-        main.postDelayed(scanEnd, 20000)
+        main.postDelayed(scanEnd, seconds * 1000L)
         done(JSONObject(), null)
     }
 
@@ -120,6 +122,9 @@ class Treadmill(private val context: Context, private val emit: (JSONObject) -> 
         gatt?.let { g -> runCatching { g.disconnect() }; runCatching { g.close() } }
         gatt = null
         waiting.forEach { it.done(null, "Disconnected") }
+        val opening = pending
+        pending = null
+        opening?.invoke(null, "Cancelled")
     }
 
     private fun fail(message: String) {
@@ -210,7 +215,7 @@ class Treadmill(private val context: Context, private val emit: (JSONObject) -> 
                     // Status messages are longer than the default packet, so ask for bigger ones first.
                     if (!g.requestMtu(185)) discover(g) else main.postDelayed({ discover(g) }, 1500)
                 } else if (state == BluetoothProfile.STATE_DISCONNECTED) {
-                    if (pending != null) fail("The treadmill refused the connection ($status). Close the UREVO app, switch the treadmill off and on, and try again")
+                    if (pending != null) fail("The connection was refused ($status). Close other apps that use it, switch it off and on, and try again")
                     else { close(); emit(JSONObject().put("ev", "gone")) }
                 }
             }

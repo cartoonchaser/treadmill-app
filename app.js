@@ -10,10 +10,12 @@ const native=window.TrailpadNative||null,calls={};let callId=0,health=null,realS
 const ask=(cmd,o={})=>new Promise((ok,no)=>{if(!native)return no(Error('Needs the Android app'));calls[++callId]=[ok,no];native.postMessage(JSON.stringify({id:callId,cmd,...o}))});
 if(native)native.onmessage=e=>{const m=JSON.parse(e.data);
  if(m.ev==='data')return heard('2acd',m.bytes);
+ if(m.dev==='hr')return m.ev==='heard'?heardHr(m.bytes):m.ev==='found'?hrFound(m):m.ev==='scanEnd'?hrEnd():m.ev==='gone'?hrGone():0;
+ if(m.ev==='tick')return tick();if(m.ev==='stop')return S&&stopNow();if(m.ev==='pause')return S&&!S.paused&&pause();
  if(m.ev==='heard')return heard(m.char,m.bytes);if(m.ev==='found')return foundDev(m);if(m.ev==='scanEnd')return scanEnd(m);if(m.ev==='reply')return heard('2ad9',m.bytes);if(m.ev==='gone')return gone();
  const c=calls[m.id];if(!c)return;delete calls[m.id];m.error?c[1](Error(m.error)):c[0](m.value||{})};
 let toastT;const toast=t=>{$('toast').textContent=t;$('toast').classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('on'),3200)};
-const say=t=>{if(!$('voice').checked)return;if(native)return void ask('say',{text:t}).catch(()=>{});if(window.speechSynthesis)speechSynthesis.speak(new SpeechSynthesisUtterance(t))};
+const say=t=>{if(!$('voice').checked||S?.draw)return;if(native)return void ask('say',{text:t}).catch(()=>{});if(window.speechSynthesis)speechSynthesis.speak(new SpeechSynthesisUtterance(t))};
 const copyText=t=>native?ask('copy',{text:t}):navigator.clipboard.writeText(t);
 let lastStatus='';const status=t=>{$('status').textContent=t;lastStatus=/^Connected/.test(t)?'':t;$$('.qstat').forEach(e=>e.textContent=lastStatus)};
 
@@ -93,7 +95,7 @@ const ftms={n:'standard',
  async hello(){await tx('2ad9',[0]);return true},
  start(){tx('2ad9',[0]);tx('2ad9',[7])},
  set(k,r){tx('2ad9',[0]);if(k==='spd'&&r.tries%2===0)tx('2ad9',[7]);const n=Math.round(r.t*(k==='spd'?100:10));tx('2ad9',[k==='spd'?2:3,n&255,n>>8&255])},
- stop(code){txStop('2ad9',[8,code])}};
+ raw:code=>({char:'2ad9',bytes:[8,code]}),stop(code){txStop('2ad9',[8,code])}};
 
 // UREVO's own protocol. A message is 02, the body, a check byte and 03.
 const frame=(...b)=>[2,...b,(b.reduce((a,x)=>a+x,0)&255)^0x5a,3];
@@ -108,9 +110,9 @@ const urevo={n:'UREVO',
   await this.hello();if(!on())return;await wait(800);if(!on())return;tx('fff2',GO);await wait(180);if(!on())return;
   await talk('fff2',frame(0x40,2),(c,b)=>c==='fff1'&&b[1]===0x40);if(!on())return;await wait(450);if(!on())return;
   const ok=await talk('fff2',GO,(c,b)=>c==='fff1'&&b[1]===0x53,4000);if(!on())return;tx('fff2',frame(0x50,2));if(ok||spd>.3)return;
-  note('start was not confirmed');if(cp.has('2ad9')){note('trying the standard way');drv=ftms;ftms.start()}else toast('The treadmill did not confirm the start. Try its remote.')},
+  note('start was not confirmed');if(cp.has('2ad9')){note('trying the standard way');drv=ftms;ftms.start();walkOn()}else toast('The treadmill did not confirm the start. Try its remote.')},
  set(){const v=clamp(Math.min(Math.round(reg.spd.t/unit),Math.floor(cap()/unit+.01)),1,255),b=frame(0x53,2,v,Math.round(reg.inc.t*10)),k=hex(b);if(k===lastSet.k&&Date.now()-lastSet.at<600)return;lastSet={k,at:Date.now()};tx('fff2',b)},
- stop(code){lastSet.k='';txStop('fff2',code===2?frame(0x53,10):frame(0x53,3))},
+ raw:code=>({char:'fff2',bytes:code===2?frame(0x53,10):frame(0x53,3)}),stop(code){lastSet.k='';txStop('fff2',this.raw(code).bytes)},
  heard(b){if(b[0]!==2||b[1]!==0x51)return;seen=Date.now();
   if(b.length>=25){const s=(b.slice(1,b.length-2).reduce((a,x)=>a+x,0)&255)^0x5a;if(s!==b[b.length-2])return note('unreadable status: '+hex(b));full=seen;raw=b[3];spd=raw*unit;incSeen=b[4]/10}
   else if(seen-full>1500)spd=0}};
@@ -133,13 +135,13 @@ function regulate(){for(const k of['spd','inc']){const r=reg[k],cur=k==='spd'?sp
   if(moving||Date.now()-r.at<2200)continue;
   if(r.tries<(k==='spd'?9:4))push(k);else if(r.tries<90){r.tries=99;note(k+' not accepted, wanted '+r.t+', belt at '+cur);if(k==='spd')toast('The treadmill is ignoring speed changes. Use the remote, then copy the messages in Settings.')}}}
 function beltStop(code){gen++;queue=Promise.resolve();belt=false;if(!sim&&cp)drv.stop(code)}
-const gone=()=>{if(!cp)return;cp=null;spd=0;gen++;note('disconnected');if(S&&belt){belt=false;S.paused=true;live()}status('Disconnected. Use the remote to control the belt.');toast('Treadmill disconnected. Use the remote.');dot()};
-const dot=()=>{$('dot').style.background=cp?'var(--time)':'var(--mute)';$('connect').textContent=cp?'Connected':'Connect';$('connect').disabled=!!cp;drawQuick()};
+const gone=()=>{if(!cp)return;const v=spd;cp=null;spd=0;gen++;note('disconnected');if(S&&!sim){S.lost=Date.now();S.lostMoving=belt&&v>.3;belt=false;S.paused=true;live()}status('Disconnected. Use the remote to control the belt.');toast(S?'Connection lost. Use the remote to stop. Reconnecting…':'Treadmill disconnected');dot();autoSoon(800)};
+const dot=()=>{const on=cp&&!auto.busy;$('dot').style.background=on?'var(--time)':'var(--mute)';$('connect').textContent=on?'Connected':'Connect';$('connect').disabled=!!on;drawQuick();drawChip()};
 
 /* connecting, with a window that always says what is going on */
 const LISTEN=['2acd','2ad9','fff1','fee1'],APK='https://github.com/cartoonchaser/treadmill-app/releases/latest/download/Trailpad.apk';
 let joining=null,near=[],openBusy=false;
-function connect(){if(cp)return Promise.resolve(true);if(joining)return joining.p;let ok;const p=new Promise(r=>ok=r);joining={p,ok};near=[];openBusy=false;$('btdlg').showModal();native?searchApp():searchWeb();return p}
+function connect(){if(cp&&!auto.busy)return Promise.resolve(true);if(joining)return joining.p;auto.off=false;auto.tries=0;let ok;const p=new Promise(r=>ok=r);joining={p,ok};near=[];openBusy=false;$('btdlg').showModal();if(auto.busy)btShow('Connecting to your treadmill…',{busy:true});else native?searchApp():searchWeb();return p}
 function joined(v){const j=joining;joining=null;if($('btdlg').open)$('btdlg').close();j?.ok(v)}
 $('btdlg').addEventListener('close',()=>{if(!joining)return;if(native&&appVer>1){ask('scanStop').catch(()=>{});if(openBusy)ask('close').catch(()=>{})}status('Not connected');joined(false)});
 function btShow(text,o={}){status(text);$('btstat').textContent=text;$('btspin').hidden=!o.busy;$('bttips').hidden=!o.tips;
@@ -151,34 +153,36 @@ async function searchApp(){near=[];openBusy=false;
  if(appVer<2)return btShow('This needs the newest Trailpad app. The installed one has the old Bluetooth code.',{acts:[['Get the new app',()=>location.href=APK],['Try anyway',oldApp]]});
  btShow('Searching for your treadmill…',{busy:true});
  try{await ask('scan')}catch(e){if(!joining)return;if(e.message==='NO_PERMISSION')return btFail('Trailpad is not allowed to use Bluetooth. Allow Nearby devices in its settings, then come back.',[['Open settings',()=>ask('appSettings')],['Try again',searchApp]]);btFail(e.message+'.',[['Try again',searchApp]])}}
-function foundDev(m){if(!joining||openBusy)return;const good=/^(URTM|UREVO|SYWP)/i.test(m.name)||m.services.includes('1826');if(!good&&!m.name)return;
+function foundDev(m){if(auto.busy)return autoFound(m);if(!joining||openBusy)return;const good=/^(URTM|UREVO|SYWP)/i.test(m.name)||m.services.includes('1826');if(!good&&!m.name)return;
  const d={id:m.id,name:m.name,good,rssi:m.rssi},i=near.findIndex(x=>x.id===m.id);if(i<0)near.push(d);else near[i]=d;near.sort((a,b)=>b.good-a.good||b.rssi-a.rssi);
  if(/^(URTM|UREVO)/i.test(m.name))return openApp(d);btShow('Searching for your treadmill…',{busy:true})}
-function scanEnd(m){if(!joining||openBusy)return;if(m.error)return btFail(m.error,[['Try again',searchApp]]);btFail(near.some(d=>d.good)?'Pick your treadmill from the list.':near.length?'No treadmill recognised. If one of these is yours, tap it.':'No Bluetooth devices found nearby.',[['Search again',searchApp]])}
+function scanEnd(m){if(auto.busy){if(auto.id){auto.id=null;autoFail()}return}if(!joining||openBusy)return;if(m.error)return btFail(m.error,[['Try again',searchApp]]);btFail(near.some(d=>d.good)?'Pick your treadmill from the list.':near.length?'No treadmill recognised. If one of these is yours, tap it.':'No Bluetooth devices found nearby.',[['Search again',searchApp]])}
 async function openApp(d){if(openBusy)return;openBusy=true;btShow(`Connecting to ${d.name||'the treadmill'}…`,{busy:true});
- try{const r=await ask('open',{device:d.id,listen:LISTEN});if(!joining)return ask('close').catch(()=>{});const have=r.chars.map(c=>c.split('/')[1]);note('features: '+r.chars.join(' '));if(r.failed.length)note('could not listen to '+r.failed.join(', '));
-  await settle({name:r.name||d.name,has:c=>have.includes(c),write:(c,b,first)=>ask('write',{char:c,bytes:[...b],first:!!first}),read:async c=>(await ask('read',{char:c})).bytes})}
- catch(e){cp=null;ask('close').catch(()=>{});if(joining)btFail(e.message+'.',[['Search again',searchApp]])}}
+ try{const link=await linkApp(d);if(!joining){ask('close').catch(()=>{});return}await settle(link)}
+ catch(e){cp=null;if(!joining)return;ask('close').catch(()=>{});btFail(e.message+'.',[['Search again',searchApp]])}}
+async function linkApp(d){const r=await ask('open',{device:d.id,listen:LISTEN}),have=r.chars.map(c=>c.split('/')[1]);note('features: '+r.chars.join(' '));if(r.failed.length)note('could not listen to '+r.failed.join(', '));
+ return{id:d.id,name:r.name||d.name,has:c=>have.includes(c),write:(c,b,first)=>ask('write',{char:c,bytes:[...b],first:!!first}),read:async c=>(await ask('read',{char:c})).bytes}}
 async function oldApp(){btShow('Searching for your treadmill…',{busy:true});try{const d=await ask('connect');await settle({name:d.name,has:c=>c==='2ad9',write:(c,b)=>ask('write',{bytes:[...b]}),read:async()=>d.range||[]})}catch(e){btFail(e.message+'.',[['Get the new app',()=>location.href=APK],['Try again',oldApp]])}}
+async function linkWeb(dev){if(webDev!==dev){webDev=dev;dev.addEventListener('gattserverdisconnected',gone)}
+ const g=await dev.gatt.connect(),ch={};for(const s of[0x1826,0xfff0,0xfee0])try{for(const c of await(await g.getPrimaryService(s)).getCharacteristics())ch[c.uuid.slice(4,8)]??=c}catch{}
+ note('features: '+Object.keys(ch).join(' '));
+ for(const k of LISTEN)if(ch[k])try{ch[k].addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;heard(k,[...new Uint8Array(v.buffer,v.byteOffset,v.byteLength)])});await ch[k].startNotifications()}catch(e){note(`could not listen to ${k}: ${e.message}`)}
+ return{name:dev.name,has:k=>!!ch[k],write:(k,b)=>{const v=new Uint8Array(b);return ch[k].properties?.write===false?ch[k].writeValueWithoutResponse(v):ch[k].writeValueWithResponse(v)},read:async k=>{const v=await ch[k].readValue();return[...new Uint8Array(v.buffer,v.byteOffset,v.byteLength)]}}}
 async function searchWeb(all){openBusy=false;const app=['Get the Android app',()=>open(APK)];
  if(!navigator.bluetooth)return btFail("This browser can't use Bluetooth. Use the Android app, or Chrome.",[app]);
  btShow('Pick your treadmill in the window from your browser.',{busy:true});
  try{const svc=[0x1826,0xfff0,0xfee0],dev=await navigator.bluetooth.requestDevice(all===true?{acceptAllDevices:true,optionalServices:svc}:{filters:[{namePrefix:'URTM'},{namePrefix:'UREVO'},{services:[0x1826]}],optionalServices:svc});
-  openBusy=true;btShow('Connecting to '+(dev.name||'the treadmill')+'…',{busy:true});dev.addEventListener('gattserverdisconnected',gone);
-  const g=await dev.gatt.connect(),ch={};for(const s of svc)try{for(const c of await(await g.getPrimaryService(s)).getCharacteristics())ch[c.uuid.slice(4,8)]??=c}catch{}
-  note('features: '+Object.keys(ch).join(' '));
-  for(const k of LISTEN)if(ch[k])try{ch[k].addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;heard(k,[...new Uint8Array(v.buffer,v.byteOffset,v.byteLength)])});await ch[k].startNotifications()}catch(e){note(`could not listen to ${k}: ${e.message}`)}
-  if(!joining)return dev.gatt.disconnect();
-  await settle({name:dev.name,has:k=>!!ch[k],write:(k,b)=>{const v=new Uint8Array(b);return ch[k].properties?.write===false?ch[k].writeValueWithoutResponse(v):ch[k].writeValueWithResponse(v)},read:async k=>{const v=await ch[k].readValue();return[...new Uint8Array(v.buffer,v.byteOffset,v.byteLength)]}})}
+  openBusy=true;btShow('Connecting to '+(dev.name||'the treadmill')+'…',{busy:true});const link=await linkWeb(dev);if(!joining)return dev.gatt.disconnect();await settle(link)}
  catch(e){cp=null;if(!joining)return;const off=/disabled/i.test(e.message);btFail(e.name==='NotFoundError'?(off?'Bluetooth is off, or blocked for websites.':'No treadmill was picked.'):off?'This browser blocks Bluetooth for websites. Use the Android app, or Chrome.':`Couldn't connect: ${e.message}`,[['Try again',()=>searchWeb()],['Show every device',()=>searchWeb(true)],app])}}
 // connected: work out which language this treadmill speaks
-async function settle(link){cp=link;gen++;queue=Promise.resolve();spd=0;incSeen=null;raw=full=seen=0;
+async function settle(link,quiet){cp=link;gen++;queue=Promise.resolve();spd=0;incSeen=null;raw=full=seen=0;
  if(link.has('2ad4'))try{const g=await link.read('2ad4');if(g.length>=4)range={min:Math.max(.5,(g[0]+g[1]*256)/100),max:(g[2]+g[3]*256)/100||12.2}}catch{}else range={min:1,max:12};
  drv=link.has('fff1')&&link.has('fff2')?urevo:ftms;btShow('Saying hello to the treadmill…',{busy:true});
  if(drv===urevo&&!await urevo.hello()){note('no answer in UREVO language');drv=link.has('2ad9')?ftms:null}else if(drv===ftms&&!link.has('2ad9'))drv=null;
  if(cp!==link)throw Error('The connection was lost');if(!drv)throw Error('It connected, but did not answer as a treadmill. Copy the messages in Settings and send them to me');
- if(drv===ftms)await ftms.hello();note(`ready, ${drv.n}, ${range.min} to ${range.max} km/h`);if(!joining){cp=null;return}
- status('Connected to '+(link.name||'treadmill'));dot();toast('Treadmill connected');joined(true)}
+ if(drv===ftms)await ftms.hello();note(`ready, ${drv.n}, ${range.min} to ${range.max} km/h`);if(!joining&&!quiet){cp=null;return}
+ if(link.id)store.set('last',{id:link.id,name:link.name});auto.busy=false;auto.tries=0;status('Connected to '+(link.name||'treadmill'));dot();if(S?.lost)afterLost();
+ if(joining){if(bg()&&!store.get('asked',0)){store.set('asked',1);await ask('notifyAsk').catch(()=>{})}toast('Treadmill connected');joined(true)}if(!hr.on)hrFind(true)}
 
 /* ---------- video ---------- */
 let player,ready=false,cur={n:places[0].n,id:places[0].v[0]};
@@ -188,7 +192,7 @@ function choose(pl,vid){cur={n:pl.n,id:vid||pl.v[Math.floor(Math.random()*pl.v.l
 const novid=()=>store.get('novid',false);
 function setVideo(on){store.set('novid',!on);document.body.classList.toggle('novid',!on);$('vidset').checked=on;$('vidic').setAttribute('href',on?'#i-nofilm':'#i-film');
  if(ready&&document.body.classList.contains('live-on')){if(on){if(player.getVideoData?.().video_id===cur.id)player.playVideo();else player.loadVideoById(cur.id,12);if(S?.paused)player.pauseVideo()}else player.pauseVideo()}drawScenes()}
-const play=()=>{if(ready&&!novid())player.playVideo()};
+const play=()=>{if(ready&&!novid()&&!S?.draw&&!document.hidden)player.playVideo()};
 let found=[];
 function drawScenes(){const nv=novid();$('scenes').innerHTML=`<button id="nov" class="${nv?'on':''}" aria-pressed="${nv}"><span class="im none"><svg class="i" viewBox="0 0 24 24"><use href="#i-nofilm"/></svg></span>No video</button>`+[...found,...places].map((p,i)=>`<button data-p="${i}" class="${!nv&&p.n===cur.n?'on':''}" aria-pressed="${!nv&&p.n===cur.n}"><span class="im" style="background-image:url(https://i.ytimg.com/vi/${p.n===cur.n?cur.id:p.v[0]}/hqdefault.jpg)"></span>${esc(p.n)}</button>`).join('');
  $$('#scenes [data-p]').forEach(b=>b.onclick=()=>{choose([...found,...places][b.dataset.p]);setVideo(true)});$('nov').onclick=()=>setVideo(false)}
@@ -206,15 +210,15 @@ let S=null,last=Date.now(),timer,chosen=null;
 const wake=()=>navigator.wakeLock?.request('screen').catch(()=>{});
 document.addEventListener('visibilitychange',()=>{if(S&&!document.hidden)wake()});
 async function begin(what,preview){ // what: {q:quick walk}|{w:workout,s:steps}|{a:adventure}
- if(S)return;sim=!!preview;if(!sim&&!cp&&!await connect())return;
+ if(S)return;if(!preview&&(!cp||auto.busy)&&!await connect())return;if(S)return;sim=!!preview;
  const a=what.a,q=what.q,segs=what.s||a?.segs,pl=P(a?.place||what.w?.place);if(pl)choose(pl);
- S={what,segs,name:a?.n||what.w?.n||(q?.kind==='time'?q.min+' min walk':q?.kind==='dist'?q.km+' km walk':'Free walk'),secs:0,km:0,up:0,t:0,seg:-1,adj:0,finds:0,paused:false,moved:false,gap:150,caught:0,base:a?.id==='summit'?game().camp||0:0};
+ S={what,segs,name:a?.n||what.w?.n||(q?.kind==='draw'?'Drawing walk':q?.kind==='time'?q.min+' min walk':q?.kind==='dist'?q.km+' km walk':'Free walk'),draw:q?.kind==='draw',secs:0,km:0,up:0,t:0,seg:-1,adj:0,finds:0,paused:false,moved:false,gap:150,caught:0,base:a?.id==='summit'?game().camp||0:0};
  spd=sim?0:spd;reg.spd.t=clamp(segs?segs[0].v:a?.speed||q?.v||3.5,range.min,cap());reg.inc.t=segs?segs[0].h:a?.inc||q?.h||0;reg.spd.ok=reg.inc.ok=false;reg.spd.tries=reg.inc.tries=0;
- document.body.classList.add('live-on');document.body.classList.remove('vid');$('calmart').innerHTML=a?scene(a.id):'';setVideo(!novid());if(ready&&!novid()){player.loadVideoById(cur.id,12);player.playVideo()}wake();if(native)ask('walking',{on:true}).catch(()=>{});live();countdown()}
+ document.body.classList.add('live-on');document.body.classList.remove('vid');document.body.classList.toggle('draw',S.draw);if(q?.zone&&!fresh())toast('No heart rate yet, so your incline stays as set.');$('calmart').innerHTML=a?scene(a.id):'';setVideo(!novid());if(ready&&!novid()&&!S.draw){player.loadVideoById(cur.id,12);player.playVideo()}wake();walkOn();live();countdown()}
 function countdown(){let n=3;$('num').textContent=n;$('count').hidden=false;clearInterval(timer);timer=setInterval(()=>{if(--n)return $('num').textContent=n;clearInterval(timer);$('count').hidden=true;go()},1000)}
-function go(){if(!S)return;stopUntil=0;if(!sim&&!cp){toast('Treadmill disconnected.');return finish()}S.paused=false;S.moved=false;S.zero=false;belt=true;last=Date.now();for(const r of Object.values(reg)){r.ok=false;r.tries=0;r.at=Date.now()}if(!sim)drv.start();play();live()}
-function pause(){if(!S)return;if(S.paused)return countdown();beltStop(2);S.paused=true;S.zero=false;if(ready)player.pauseVideo();live()}
-function stopNow(){clearInterval(timer);$('count').hidden=true;beltStop(1);stopUntil=Date.now()+12000;finish()}
+function go(){if(!S)return;stopUntil=0;if(!sim&&(!cp||auto.busy)){toast('Not connected yet.');S.paused=true;return live()}S.paused=false;S.moved=false;S.zero=false;belt=true;last=Date.now();for(const r of Object.values(reg)){r.ok=false;r.tries=0;r.at=Date.now()}if(!sim)drv.start();play();live()}
+function pause(){if(!S)return;if(S.paused){if(!sim&&!cp)return toast('Still reconnecting. Use the remote if you need to stop.');return countdown()}beltStop(2);S.paused=true;S.zero=false;if(ready)player.pauseVideo();live()}
+function stopNow(){clearInterval(timer);$('count').hidden=true;beltStop(1);stopUntil=Date.now()+(S?.lost?60000:12000);if(S?.lost)toast('Stop the belt with the remote.');finish()}
 function applySeg(i){const x=S.segs[i];S.seg=i;S.rv=x.v;S.rh=x.h;S.rat=Date.now();setSpeed(x.v+S.adj,1);setIncline(x.h,1);if(i||S.secs>3)navigator.vibrate?.(120);say(`${x.n}. ${x.m<1?x.m*60+' seconds':x.m+(x.m===1?' minute':' minutes')} at ${reg.spd.t}. ${x.say||''}`)}
 function modeInfo(){ // title, sub, clock, progress, trail options
  const a=S.what.a,o={live:1,h:70},g=S.what.a?.id;
@@ -226,13 +230,14 @@ function modeInfo(){ // title, sub, clock, progress, trail options
  if(g==='ash'){const k=Math.max(.25,S.km*1080/Math.max(60,S.secs));o.chaser=S.secs/1080-S.gap/1000/k;return{title:S.gap>60?'Stay ahead':'It is close!',sub:`Ash ${Math.max(0,Math.round(S.gap))} m behind, moving at ${ashSpeed(S.secs).toFixed(1)} km/h`,clock:clock(1080-S.secs),p:S.secs/1080,hs,o,done:S.secs>=1080}}
  if(g==='falls'){o.up=1;return{title:'Top of the falls',sub:'Steeper gets you there sooner',clock:Math.max(0,Math.ceil(120-S.up))+' m',p:S.up/120,hs,o,done:S.up>=120}}
  if(g==='summit'){o.up=1;o.marks=[.25,.5,.75];const h=S.base+S.up,nx=(Math.floor(h/150)+1)*150;return{title:'Summit expedition',sub:nx>=600?`${Math.ceil(600-h)} m to the summit`:`Camp ${nx/150} in ${Math.ceil(nx-h)} m`,clock:Math.floor(h)+' m',p:h/600,hs,o,done:h>=600}}
- const q=S.what.q;if(q&&q.kind!=='open'){const t=q.kind==='time',left=t?q.min*60-S.secs:q.km-S.km;return{title:S.name,sub:t?`${(q.min/60*reg.spd.t).toFixed(1)} km at this pace`:`About ${Math.max(1,Math.round(left/Math.max(1,reg.spd.t)*60))} min left`,clock:t?clock(left):Math.max(0,left).toFixed(2)+' km',p:t?S.secs/q.min/60:S.km/q.km,hs:[[1,1],[1,3],[1,2],[1,4],[1,2],[1,3],[1,1]],o,left:t?left:left*1000,done:left<=0}}
+ const q=S.what.q;if(S.draw)return{title:'Drawing walk',sub:'',clock:'',p:0,hs:[[1,1]],o,done:false};if(q&&(q.kind==='time'||q.kind==='dist')){const t=q.kind==='time',left=t?q.min*60-S.secs:q.km-S.km;return{title:S.name,sub:t?`${(q.min/60*reg.spd.t).toFixed(1)} km at this pace`:`About ${Math.max(1,Math.round(left/Math.max(1,reg.spd.t)*60))} min left`,clock:t?clock(left):Math.max(0,left).toFixed(2)+' km',p:t?S.secs/q.min/60:S.km/q.km,hs:[[1,1],[1,3],[1,2],[1,4],[1,2],[1,3],[1,1]],o,left:t?left:left*1000,done:left<=0}}
  const k=Math.floor(S.km);return{title:'Free walk',sub:`${Math.max(1,Math.round((k+1-S.km)*1000))} m to kilometre ${k+1}`,clock:'',p:S.km-k,hs:[[1,1],[1,3],[1,2],[1,4],[1,2],[1,3],[1,1]],o,done:false}}
-function live(){if(!S)return;const m=modeInfo();
- document.body.classList.toggle('segs',!!S.segs||m.left!=null);$('ltitle').textContent=S.paused?'Paused':m.title;$('lsub').textContent=S.paused?'Your walk is waiting':m.sub;$('lclock').textContent=m.clock;trail($('ltrail'),m.hs,m.p,m.o);
- if(novid()){const c=S.segs||m.left!=null;$('calmnum').textContent=c?m.clock:clock(S.secs);$('calmsub').textContent=S.segs?'left in this step':c?'to go':'walking'}$('mtime').textContent=clock(S.secs);$('mkm').textContent=S.km.toFixed(2);$('mup').textContent=Math.round(S.up);
+function live(){if(!S||document.hidden)return;const m=modeInfo();
+ document.body.classList.toggle('segs',!!S.segs||m.left!=null);$('ltitle').textContent=S.lost?'Reconnecting…':S.paused?'Paused':m.title;$('lsub').textContent=S.lost?'Use the remote if you need to stop':S.paused?'Your walk is waiting':S.vote?`Chat votes: ${HILLS.map(([n],i)=>n+' '+tally(S.vote)[i]).join(', ')}`:m.sub;$('lclock').textContent=m.clock;trail($('ltrail'),m.hs,m.p,m.o);
+ if(novid()){const c=S.segs||m.left!=null;$('calmnum').textContent=c?m.clock:clock(S.secs);$('calmsub').textContent=S.segs?'left in this step':c?'to go':'walking'}$('mtime').textContent=clock(S.secs);$('mkm').textContent=S.km.toFixed(2);$('mup').textContent=Math.round(S.up);$('mhrb').hidden=!hr.on;$('mhr').textContent=fresh()?hr.bpm:'--';$('lmet').classList.toggle('four',hr.on);
  $('dspd').textContent=reg.spd.t.toFixed(1);$('dspdt').textContent=belt&&Math.abs(spd-reg.spd.t)>.16?`now ${spd.toFixed(1)}`:'km/h';$('dinc').textContent=reg.inc.t;$('pause').textContent=S.paused?'Resume':'Pause'}
-setInterval(()=>{const now=Date.now(),dt=Math.min(30,(now-last)/1000);last=now;
+setInterval(tick,1000);
+function tick(){const now=Date.now();if(now-last<450)return;const dt=Math.min(30,(now-last)/1000);last=now;if(!document.hidden)drawChip();if(S){keepWalk(now);moreTick(now)}
  if(!S&&cp&&now<stopUntil&&spd>.3&&spd>=stopSpd-.05&&now-stopAt>3000){stopAt=now;beltStop(1)}if(!S)stopSpd=spd;
  if(!S)return;
  if(sim)spd=belt?(Math.abs(spd-reg.spd.t)<.4?reg.spd.t:spd+Math.sign(reg.spd.t-spd)*.4):0;
@@ -249,9 +254,9 @@ setInterval(()=>{const now=Date.now(),dt=Math.min(30,(now-last)/1000);last=now;
  const sg=S.segs?.[m.i];if(sg?.v2!=null&&now-S.rat>6000){const v=Math.round((sg.v+(sg.v2-sg.v)*m.f)*10)/10,h=Math.round(sg.h+(sg.h2-sg.h)*m.f);if(Math.abs(v-S.rv)>=.2||(v===sg.v2&&v!==S.rv)){S.rv=v;S.rat=now;setSpeed(v+S.adj,1)}if(h!==S.rh){S.rh=h;S.rat=now;setIncline(h,1)}}
  if(m.left!=null&&!S.near&&m.left<(S.what.q.kind==='time'?30:40)){S.near=true;const t=S.what.q.kind==='time'?'30 seconds left. The belt will stop.':'Almost there. The belt will stop.';toast(t);say(t)}
  if(terr&&!['falls','summit'].includes(a)){const i=clamp(Math.floor(m.p*terr.length),0,terr.length-1);if(i!==S.ti){S.ti=i;setIncline(terr[i],1)}}
- if(!$('rec').checked&&!novid()){const h=store.get('hills',{})[cur.id];if(h){const x=h.filter(q=>q[0]<=vtime()).pop();if(x&&x[1]!==reg.inc.t)setIncline(x[1],1)}}
+ if(!$('rec').checked&&!novid()&&!S.draw&&!S.what.q?.zone&&!S.hillEnd){const h=store.get('hills',{})[cur.id];if(h){const x=h.filter(q=>q[0]<=vtime()).pop();if(x&&x[1]!==reg.inc.t)setIncline(x[1],1)}}
  if(ready&&player.setPlaybackRate){const r=spd>5.4?1.25:1;if(r!==S.rate)player.setPlaybackRate(S.rate=r)}
- regulate();live();if(m.done){S.done=true;stopNow()}},1000);
+ regulate();live();if(m.done){S.done=true;stopNow()}}
 let stopAt=0,stopUntil=0,stopSpd=0; // repeat Stop for a few seconds if the belt is not slowing down
 
 /* ---------- rewards ---------- */
@@ -269,19 +274,20 @@ function streak(){const days=new Set(logs().map(w=>dayKey(w.t))),d=new Date();le
 const dayOf=()=>logs().filter(w=>dayKey(w.t)===dayKey(Date.now()));
 const km=l=>sum(l,w=>+w.km),up=l=>sum(l,w=>w.up||0),mn=l=>sum(l,w=>w.m);
 /* ---------- finishing ---------- */
-function finish(){const s=S;S=null;stopAt=Date.now();if(ready)player.pauseVideo();document.body.classList.remove('live-on','vid');if(native)ask('walking',{on:false}).catch(()=>{});window.speechSynthesis?.cancel();const pv=sim;sim=false;if(pv)spd=0;if(!s)return;
+function finish(){const s=S;S=null;stopAt=Date.now();if(ready)player.pauseVideo();document.body.classList.remove('live-on','vid','draw');if(native)ask('walking',{on:false}).catch(()=>{});store.set('live',null);chatOff();streamTick(Date.now(),true);window.speechSynthesis?.cancel();const pv=sim;sim=false;if(pv)spd=0;if(!s)return;
  if(!pv&&s.secs<60){toast('Under a minute, so it was not saved.');return refresh()}if(s.secs<3)return;
  const a=s.what.a,g=game(),m=Math.round(s.secs/60),stars=a&&s.done?a.stars(s):0,before=xpNow();
  const real=s.done&&!s.what.q,x=Math.round(m*10+s.up*2+(real?Math.min(100,m*5):0)+stars*30+s.finds*10);
- if(!pv){const l=logs();l.unshift({t:Date.now(),m,km:+s.km.toFixed(2),up:Math.round(s.up),x,n:s.name,s:Math.round(s.secs),d:DEV,...(a&&{a:a.id}),...(real&&s.what.w?.b&&{cw:1}),...(real&&{f:1})});
+ if(!pv){const l=logs();l.unshift({...entry(s,x),...(a&&{a:a.id}),...(real&&s.what.w?.b&&{cw:1}),...(real&&{f:1})});
+  if(s.what.plan!=null&&(s.done||s.secs>=mins(s.what.s)*48)){const p=plan();if(p&&p.done.length===s.what.plan){p.done.push({t:Date.now(),f:0});savePlan(p);s.planned=1}}
   if(a&&s.done){g.stars[a.id]=Math.max(stars,g.stars[a.id]||0);store.set('done',Math.max(store.get('done',0),adventures.indexOf(a)+1))}
   if(a?.id==='summit')g.camp=s.done?0:Math.round(s.base+s.up);
   saveGame(g);store.set('log',l.slice(0,2000));store.set('total',store.get('total',0)+s.km);cloud?.();if(native)healthPush().catch(e=>{note('health: '+e.message);toast("Couldn't save to Health Connect. It will try again next time.")})}
  const now=xpNow();refresh();
  $('sum').innerHTML=`<div class="in"><h1>${s.done?(a?`${esc(s.name)} complete`:s.what.q?'Goal reached':'Workout complete'):'Walk finished'}</h1><p class="mute">${pv?'This was a preview, so nothing was saved.':esc(s.name)}</p>${stars?`<p class="stars" style="font-size:34px" aria-label="${stars} of 3 stars">${'★'.repeat(stars)}${'☆'.repeat(3-stars)}</p>`:''}
- <div class="grid2 mt">${tile('time','time','Time',clock(s.secs),'')}${tile('dist','dist','Distance',s.km.toFixed(2),'km')}${tile('climb','climb','Climbed',Math.round(s.up),'m')}${tile('steps','steps','Steps',Math.round(s.km*1350).toLocaleString('en'),'est.')}</div>
+ <div class="grid2 mt">${tile('time','time','Time',clock(s.secs),'')}${tile('dist','dist','Distance',s.km.toFixed(2),'km')}${tile('climb','climb','Climbed',Math.round(s.up),'m')}${tile('steps','steps','Steps',Math.round(s.km*1350).toLocaleString('en'),'est.')}${s.hDur>20?tile('red','heart','Average pulse',Math.round(s.hSum/s.hDur),'max '+s.hMax):''}${tile('climb','fire','Energy',kcal({s:s.secs,km:s.km,up:s.up}),'kcal est.')}</div>${s.planned?feelRow:''}
  <div class="card mt"><div class="row between"><h3>+${x} XP</h3><h3>Level ${now.n}</h3></div><div class="meter mt"><i style="width:${now.into/now.need*100}%"></i></div><p class="mute sm" style="margin-top:6px">${now.n>before.n?`<b style="color:var(--tint)">Level ${now.n} reached!</b>`:`${now.need-now.into} XP to level ${now.n+1}`}</p></div><button class="btn pri full" style="margin-top:16px" data-close>Done</button></div>`;
- $('sum').showModal();if(!pv)say(s.done?s.what.q?'Goal reached. Well done.':'Well done. Workout complete.':'Walk saved.')}
+ $('sum').showModal();$('sum').scrollTop=0;if(s.planned)feelWire();if(!pv)say(s.done?s.what.q?'Goal reached. Well done.':'Well done. Workout complete.':'Walk saved.')}
 
 /* ---------- drawing the tabs ---------- */
 const ic=n=>`<svg class="i" viewBox="0 0 24 24"><use href="#i-${n}"/></svg>`;
@@ -293,11 +299,11 @@ function refresh(){const l=logs(),g=game(),t=dayOf(),wk=l.filter(w=>w.t>=monday(
  $('stepsrc').textContent=realSteps?'From Health Connect':'Estimated from treadmill distance';$('csteps').textContent=d7[sel].n.toLocaleString('en');$('cday').textContent=sel===6?'Today':d7[sel].d.toLocaleDateString('en',{weekday:'long'});
  $('chart').innerHTML=d7.map((x,i)=>`<button class="${i===sel?'sel':''}" data-d="${i}" aria-label="${x.d.toLocaleDateString('en',{weekday:'long'})}, ${x.n} steps"><i style="height:${x.n/mx*96}px"></i>${x.d.toLocaleDateString('en',{weekday:'narrow'})}</button>`).join('');
  $$('#chart button').forEach(b=>b.onclick=()=>{sel=+b.dataset.d;refresh()});
- const n=streak();$('tiles').innerHTML=tile('dist','dist','Distance',km(t).toFixed(1),'km')+tile('time','time','Time',mn(t),'min')+tile('climb','climb','Climbed',Math.round(up(t)),'m')+tile('nut','fire','Streak',n,n===1?'day':'days');
+ const n=streak();$('tiles').innerHTML=tile('dist','dist','Distance',km(t).toFixed(1),'km')+tile('climb','climb','Climbed',Math.round(up(t)),'m')+tile('nut','fire','Streak',n,n===1?'day':'days')+(()=>{const m=new Date();m.setDate(1);m.setHours(0,0,0,0);return`<button class="card" id="toprog" style="text-align:left"><span class="cat" style="color:var(--tint)">${ic('home')}This month</span><div class="big num" style="margin-top:8px">${km(l.filter(w=>w.t>=+m)).toFixed(1)}<small>km</small></div><span class="sm" style="color:var(--tint);font-weight:600">See progress</span></button>`})();$('toprog').onclick=openProgress;drawGoals(d7[6].n);drawPlans();$('oldapp').hidden=!(native&&appVer&&appVer<NEWEST);
  const wkm=km(wk),days=new Set(wk.map(w=>dayKey(w.t))).size;$('weekly').innerHTML=`<div class="row between"><h3>${wkm>=goal?'Weekly goal reached':'Weekly goal'}</h3><span class="mute sm num">${wkm.toFixed(1)} of ${goal} km</span></div><div class="meter" style="margin:10px 0 8px"><i style="width:${Math.min(100,wkm/goal*100)}%"></i></div><p class="mute sm">${days?`${mn(wk)} min over ${days} ${days===1?'day':'days'}`:'No walks yet this week'}</p>`;
  $('log').innerHTML=l.length?l.slice(0,8).map(w=>`<div class="li"><div class="grow"><h3>${esc(w.n||'Walk')}</h3><p class="mute sm">${new Date(w.t).toLocaleDateString('en',{weekday:'short',day:'numeric',month:'short'})}, ${w.m} min${w.up?`, ${w.up} m up`:''}</p></div><b class="num">${(+w.km).toFixed(2)} km</b></div>`).join(''):'<div class="li mute">Your first walk will show up here.</div>';
  const L=xpNow();$('lvl').textContent=L.n;$('rank').textContent=title(L.n);$('xptext').textContent=`${L.need-L.into} XP to level ${L.n+1}`;$('xpbar').style.width=L.into/L.need*100+'%';
- drawExplore();drawQuick();$('capval').textContent=store.get('cap',6.4).toFixed(1);$('goalval').textContent=goal+' km'}
+ drawExplore();drawQuick();$('capval').textContent=store.get('cap',6.4).toFixed(1);$('goalval').textContent=goal+' km';for(const k in GOALS)$('gv_'+k).textContent=goalOf(k).toLocaleString('en');$('kgval').textContent=store.get('kg',75)+' kg';$('ageval').textContent=store.get('age',0)||'Not set'}
 /* ---------- Health Connect ---------- */
 const DEV=store.get('dev',null)||(()=>{const d=Math.random().toString(36).slice(2,8);store.set('dev',d);return d})();
 async function healthCheck(){if(native)try{health=await ask('healthStatus');if(health.steps){realSteps=(await ask('healthSteps')).days}await healthPush()}catch(e){note('health: '+e.message)}drawHealth();refresh()}
@@ -331,14 +337,14 @@ function detail(x){chosen=x;const a=x.a,s=x.s||a?.segs,c=cap(),top=s&&Math.max(.
 /* ---------- quick walk: on Summary and on Walk ---------- */
 const quick=()=>({kind:'time',min:20,km:2,v:store.get('start',3.5),h:0,...store.get('quick',{})});
 const setQuick=o=>{store.set('quick',{...quick(),...o});drawQuick()};
-function drawQuick(){const q=quick(),t=q.kind==='time',c=cap(),v=Math.min(q.v,c),kids={time:'Time',dist:'Distance',open:'No goal'};
+function drawQuick(){const q=quick(),t=q.kind==='time',c=cap(),v=Math.min(q.v,c),kids={time:'Time',dist:'Distance',open:'Open',draw:'Draw'},D=q.kind==='draw',dv=Math.min(q.dv||2,c),z=q.zone||'';
  $$('.quick').forEach(el=>{const at=document.activeElement?.closest?.('.quick')===el?document.activeElement.dataset.q:null;
  el.innerHTML=`<div class="seg" style="margin:0 0 12px">${Object.entries(kids).map(([k,n])=>`<button data-q="kind:${k}" class="${q.kind===k?'on':''}" aria-pressed="${q.kind===k}">${n}</button>`).join('')}</div>
- ${q.kind==='open'?'<p class="mute sm" style="text-align:center;padding:10px 0 14px">Walk as long as you like and press Stop when done.</p>':`<div class="goal"><button data-q="g:-1" aria-label="Less">−</button><div class="num"><b>${t?q.min:q.km}</b> ${t?'min':'km'}</div><button data-q="g:1" aria-label="More">+</button></div><div class="chips">${(t?[10,20,30,45]:[1,2,3,5]).map(x=>`<button data-q="set:${x}" class="${(t?q.min:q.km)===x?'on':''}">${x} ${t?'min':'km'}</button>`).join('')}</div>`}
- <div class="two"><div><span class="mute sm">Speed</span><div class="mini"><button data-q="v:-0.5" aria-label="Slower">−</button><b class="num">${v.toFixed(1)}</b><button data-q="v:0.5" aria-label="Faster">+</button></div></div><div><span class="mute sm">Incline</span><div class="mini"><button data-q="h:-1" aria-label="Less incline">−</button><b class="num">${q.h}%</b><button data-q="h:1" aria-label="More incline">+</button></div></div></div>
- <button class="btn pri full" data-q="go">${cp?'Start walk':'Connect and start'}</button><p class="mute sm qstat" role="status">${esc(lastStatus)}</p>`;
+ ${D?'<p class="mute sm" style="text-align:center;padding:8px 6px 4px">Slow and steady while you work. No video, no voice, nothing changes by itself.</p>':q.kind==='open'?'<p class="mute sm" style="text-align:center;padding:10px 0 14px">Walk as long as you like and press Stop when done.</p>':`<div class="goal"><button data-q="g:-1" aria-label="Less">−</button><div class="num"><b>${t?q.min:q.km}</b> ${t?'min':'km'}</div><button data-q="g:1" aria-label="More">+</button></div><div class="chips">${(t?[10,20,30,45]:[1,2,3,5]).map(x=>`<button data-q="set:${x}" class="${(t?q.min:q.km)===x?'on':''}">${x} ${t?'min':'km'}</button>`).join('')}</div>`}
+ ${D?`<div class="goal" style="margin:6px 0 14px"><button data-q="dv:-0.2" aria-label="Slower">−</button><div class="num"><b>${dv.toFixed(1)}</b> km/h</div><button data-q="dv:0.2" aria-label="Faster">+</button></div>`:`<div class="two"><div><span class="mute sm">Speed</span><div class="mini"><button data-q="v:-0.5" aria-label="Slower">−</button><b class="num">${v.toFixed(1)}</b><button data-q="v:0.5" aria-label="Faster">+</button></div></div><div><span class="mute sm">Incline</span><div class="mini"><button data-q="h:-1" aria-label="Less incline">−</button><b class="num">${q.h}%</b><button data-q="h:1" aria-label="More incline">+</button></div></div></div>${hr.on||z?`<span class="mute sm">Hold my heart rate${z&&maxHr()?`: ${zoneText(z)}`:''}</span><div class="chips" style="margin:6px 0 14px"><button data-q="zone:" class="${z?'':'on'}">Off</button>${Object.entries(ZONES).map(([k,[n]])=>`<button data-q="zone:${k}" class="${z===k?'on':''}">${n}</button>`).join('')}</div>`:''}`}
+ <button class="btn pri full" data-q="go">${cp&&!auto.busy?'Start walk':'Connect and start'}</button><p class="mute sm qstat" role="status">${esc(lastStatus)}</p>`;
  el.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{const[k,x]=b.dataset.q.split(':'),q=quick();
-  if(k==='go')return begin({q:quick()});if(k==='kind')return setQuick({kind:x});if(k==='set')return setQuick(q.kind==='time'?{min:+x}:{km:+x});
+  if(k==='go'){const w=quick();return begin({q:w.kind==='draw'?{kind:'draw',v:Math.min(w.dv||2,cap()),h:0}:{...w,zone:maxHr()?w.zone:''}})}if(k==='dv')return setQuick({dv:clamp(Math.round(((q.dv||2)+ +x)*10)/10,1,3.4)});if(k==='zone'){if(x&&!maxHr()){$('settings').showModal();$('agerow').scrollIntoView({block:'center'});return toast('Set your age first, so the zones fit you.')}return setQuick({zone:x})}if(k==='kind')return setQuick({kind:x});if(k==='set')return setQuick(q.kind==='time'?{min:+x}:{km:+x});
   if(k==='g')return setQuick(q.kind==='time'?{min:clamp(q.min+5*x,5,180)}:{km:clamp(q.km+.5*x,.5,20)});
   if(k==='v'){if(+x>0&&q.v>=cap())toast(`Your limit is ${cap()} km/h. Change it in Settings on the Walk tab.`);return setQuick({v:clamp(Math.min(q.v,cap())+ +x,1,cap())})}setQuick({h:clamp(q.h+ +x,0,9)})});
  if(at)el.querySelector(`[data-q="${at}"]`)?.focus({preventScroll:true})})}
@@ -393,6 +399,126 @@ $('bsave').onclick=()=>{const t=totals(compile(W.b)).m;if(t>240)return toast('Ke
 $('bcancel').onclick=()=>{if(dirty&&Date.now()-sure>4000){sure=Date.now();$('bcancel').textContent='Tap again to discard changes';return}$('builder').close()};
 $('builder').addEventListener('cancel',e=>{e.preventDefault();$('bcancel').click()});
 $('bdel').onclick=()=>{if($('bdel').textContent!=='Tap again to delete')return $('bdel').textContent='Tap again to delete';store.set('custom',own().map(w=>w.id===W.id?{id:w.id,del:1,u:Date.now()}:w));$('builder').close();$('sheet').close();refresh();toast('Workout deleted')};
+/* ---------- staying connected ---------- */
+const NEWEST=3,bg=()=>native&&appVer>=3; // what the installed Android app can do
+let auto={busy:false,off:false,tries:0,t:0,id:null},webDev=null,idleT=0;
+const wantAuto=()=>store.get('auto',true)&&!auto.off;
+function autoSoon(ms){clearTimeout(auto.t);auto.t=setTimeout(autoJoin,ms)}
+async function autoJoin(){const need=S?.lost||Date.now()<stopUntil;if((cp&&!auto.busy)||auto.busy||joining||!(need||wantAuto())||(document.hidden&&!need))return;
+ if(!need&&auto.tries>=15)return;const last=store.get('last',null);
+ if(bg()&&last){auto.busy=true;auto.id=last.id;auto.tries++;dot();try{await ask('scan',{quiet:true,seconds:8})}catch(e){auto.busy=false;dot();if(need)autoSoon(4000)}}
+ else if(webDev&&need){auto.busy=true;dot();try{await settle(await linkWeb(webDev),true)}catch(e){note('reconnect: '+e.message);autoFail()}}}
+function autoFail(){cp=null;auto.busy=false;dot();if(joining)return native?searchApp():searchWeb();autoSoon(S?.lost||Date.now()<stopUntil?1500:20000)}
+async function autoFound(m){if(m.id!==auto.id)return;auto.id=null;try{await settle(await linkApp(m),true)}catch(e){note('reconnect: '+e.message);ask('close').catch(()=>{});autoFail()}}
+// back after a drop: carry on only if the belt is still moving. This never starts it.
+async function afterLost(){await wait(2600);if(!S?.lost||!cp)return;const gap=(Date.now()-S.lost)/1000,was=S.lostMoving;S.lost=0;
+ if(spd>.3){belt=true;S.paused=false;S.moved=true;S.still=0;if(was&&gap<180){S.secs+=gap;S.t+=gap;S.km+=spd*gap/3600}last=Date.now();if(Math.abs(spd-reg.spd.t)>.2)reg.spd.t=Math.round(spd*10)/10;for(const r of Object.values(reg))Object.assign(r,{ok:true,tries:0,at:Date.now()});play();toast('Reconnected. Your walk carries on.');say('Reconnected')}
+ else{S.zero=true;toast('Reconnected. The belt has stopped. Press Resume when you are ready.')}walkOn();live()}
+function drop(){if(!cp)return;cp=null;spd=0;gen++;if(bg())ask('close').catch(()=>{});else webDev?.gatt.disconnect();status('Not connected');dot()}
+document.addEventListener('visibilitychange',()=>{clearTimeout(idleT);if(document.hidden){if(S){if(ready)player.pauseVideo()}else if(bg())idleT=setTimeout(()=>{if(document.hidden&&!S)drop()},120000)}else{auto.tries=0;if(S&&!S.paused)play();autoSoon(300);if(S)live()}});
+const chipState=()=>S?.lost||auto.busy?['Connecting','var(--steps)']:cp?[spd>.3?spd.toFixed(1)+' km/h':'Connected','var(--time)']:['Not connected','var(--mute)'];
+function drawChip(){const[t,c]=chipState();if($('chipt').textContent!==t)$('chipt').textContent=t;$('chipd').style.background=c;$('chipd').classList.toggle('pulse',t==='Connecting');$('chiph').hidden=!fresh();if(fresh())$('chiph').textContent=hr.bpm;
+ if($('linkdlg').open){$('lks').textContent=cp&&!auto.busy?(spd>.3?`Moving at ${spd.toFixed(1)} km/h`:'Connected. The belt is standing still.'):t==='Connecting'?'Looking for it…':'Not connected';$('lkb').textContent=cp?'Disconnect':'Connect';$('hrs').textContent=hr.on?(fresh()?`${hr.bpm} beats a minute`:'Connected, waiting for a pulse'):hr.busy||'Chest strap, or a watch that shares its heart rate';$('hrb').textContent=hr.on?'Disconnect':'Connect'}}
+$('chip').onclick=()=>{$('linkdlg').showModal();$('autosw').checked=store.get('auto',true);drawChip()};
+$('autosw').onchange=()=>{store.set('auto',$('autosw').checked);auto.off=false;auto.tries=0;autoSoon(100)};
+$('lkb').onclick=async()=>{if(cp){if(S)return toast('Finish your walk first.');auto.off=true;clearTimeout(auto.t);drop();return drawChip()}auto.off=false;$('linkdlg').close();if(await connect())$('linkdlg').showModal();drawChip()};
+
+/* the notification and a safety copy of the walk */
+const walkOn=()=>{if(native)ask('walking',{on:true,belt:!sim,title:S.name,text:'Starting',...(!sim&&drv&&{stop:drv.raw(1),pause:drv.raw(2)})}).catch(()=>{})};
+let noted=0,kept=0;
+function keepWalk(now){if(!S||sim)return;if(bg()&&now-noted>2500){noted=now;ask('notify',{title:S.lost?'Connection lost':S.paused?'Walk paused':S.name,text:S.lost?'Use the remote. Reconnecting…':`${clock(S.secs)}, ${S.km.toFixed(2)} km, ${spd.toFixed(1)} km/h`,paused:!!S.paused}).catch(()=>{})}
+ if(now-kept>10000&&S.secs>=60){kept=now;store.set('live',entry(S,Math.round(S.secs*10/60+S.up*2)))}}
+const entry=(s,x)=>({t:Date.now(),m:Math.round(s.secs/60),km:+s.km.toFixed(2),up:Math.round(s.up),x,n:s.name,s:Math.round(s.secs),d:DEV,...(s.hDur>20&&{h:Math.round(s.hSum/s.hDur),hx:s.hMax})});
+function rescue(){const w=store.get('live',null);if(!w)return;store.set('live',null);const l=logs();if(l.some(q=>Math.abs(q.t-w.t)<30000))return;store.set('log',[w,...l].sort((a,b)=>b.t-a.t).slice(0,2000));toast('Your last walk was cut off, so it was saved for you.')}
+
+/* ---------- heart rate ---------- */
+const hr={on:false,bpm:0,at:0,busy:'',near:[]};const fresh=()=>hr.on&&Date.now()-hr.at<6000;
+const maxHr=()=>{const a=store.get('age',0);return a?Math.round(208-.7*a):0};
+const ZONES={easy:['Easy',.6,.7],steady:['Steady',.7,.8],hard:['Hard',.8,.88]};
+const zoneText=z=>`${Math.round(maxHr()*ZONES[z][1])} to ${Math.round(maxHr()*ZONES[z][2])}`;
+function heardHr(b){if((b[0]&6)===4)return;const v=b[0]&1?b[1]+b[2]*256:b[1];if(v>25&&v<240){hr.bpm=v;hr.at=Date.now()}}
+function hrList(){$('hrlist').hidden=!hr.near.length||hr.on;$('hrlist').innerHTML=hr.near.map((d,i)=>`<button class="li" data-hr="${i}"><h3 class="grow">${esc(d.name||'Heart rate sensor')}</h3><span class="pill pri" style="display:grid;place-items:center">Connect</span></button>`).join('');$$('[data-hr]').forEach(b=>b.onclick=()=>hrOpen(hr.near[b.dataset.hr]))}
+async function hrFind(quiet){if(hr.on||hr.busy)return;
+ if(native){if(!bg())return toast('Heart rate needs the newest Trailpad app.');hr.near=[];hr.want=quiet?store.get('hrlast',null)?.id:null;if(quiet&&!hr.want)return;hr.busy='Searching…';drawChip();try{await ask('scan',{dev:'hr',quiet:!!quiet,seconds:quiet?8:15})}catch(e){hr.busy='';if(!quiet)toast(e.message==='NO_PERMISSION'?'Allow Nearby devices for Trailpad in your phone settings.':e.message)}return drawChip()}
+ if(quiet)return;if(!navigator.bluetooth)return toast("This browser can't use Bluetooth.");
+ try{const d=await navigator.bluetooth.requestDevice({filters:[{services:[0x180d]}]});hr.busy='Connecting…';drawChip();const c=await(await(await d.gatt.connect()).getPrimaryService(0x180d)).getCharacteristic(0x2a37);c.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;heardHr([...new Uint8Array(v.buffer,v.byteOffset,v.byteLength)])});await c.startNotifications();d.addEventListener('gattserverdisconnected',hrGone);hr.web=d;hr.on=true}catch(e){if(e.name!=='NotFoundError')toast("Couldn't connect: "+e.message)}hr.busy='';drawChip();drawQuick()}
+function hrFound(m){if(hr.on||hr.opening||!m.services.includes('180d'))return;if(hr.want){if(m.id===hr.want)hrOpen(m);return}const i=hr.near.findIndex(x=>x.id===m.id);if(i<0)hr.near.push(m);else hr.near[i]=m;hrList()}
+function hrEnd(){if(hr.opening)return;hr.busy='';if(!hr.want&&!hr.near.length&&!hr.on)toast('No heart rate sensor found. Wear the strap, or turn on heart rate sharing on the watch.');drawChip()}
+async function hrOpen(d){hr.opening=true;hr.busy='Connecting…';drawChip();try{const r=await ask('open',{dev:'hr',device:d.id,listen:['2a37']});if(!r.chars.some(c=>c.endsWith('/2a37')))throw Error('No heart rate found on it');hr.on=true;hr.near=[];store.set('hrlast',{id:d.id,name:r.name||d.name})}catch(e){ask('close',{dev:'hr'}).catch(()=>{});if(!hr.want)toast(e.message)}hr.opening=false;hr.busy='';hrList();drawChip();drawQuick()}
+function hrGone(){const was=hr.on;hr.on=false;if(was&&S){toast('Heart rate lost. Trying again.');setTimeout(()=>hrFind(true),2000)}drawChip();drawQuick()}
+$('hrb').onclick=()=>{if(!hr.on)return hrFind();hr.on=false;if(native)ask('close',{dev:'hr'}).catch(()=>{});else hr.web?.gatt.disconnect();store.set('hrlast',null);drawChip();drawQuick()};
+// holds a zone with the hill, never by speeding up. Too high always wins.
+function zoneTick(now){const z=S.what.q?.zone;if(!z||!maxHr()||!fresh())return;const[,lo,hi]=ZONES[z],m=maxHr();S.hq=[...(S.hq||[]).slice(-14),hr.bpm];const a=sum(S.hq,x=>x)/S.hq.length;
+ if(a>m*.92&&now-(S.zh||0)>45000){S.zh=S.zat=now;setIncline(0);if(reg.spd.t>3)setSpeed(3);const t='Your heart rate is very high. Easing right off.';toast(t);return say(t)}
+ if(S.secs<120||now-(S.zat||0)<30000)return;
+ if(a<m*lo&&reg.inc.t<8){S.zat=now;setIncline(reg.inc.t+1)}else if(a>m*hi){S.zat=now;if(reg.inc.t>0)setIncline(reg.inc.t-1);else if(reg.spd.t>2.5)setSpeed(reg.spd.t-.3)}}
+
+/* ---------- training plans ---------- */
+const blk=(...x)=>[warm(),...x.flat(),cool()];
+const PLANS=[
+{id:'base',n:'30 minutes without stopping',w:4,d:'Longer walks with shorter breaks, until you need none.',make:(w,d)=>{const v=4+(d===2?.2:0),h=d===1?1:0;return[
+ blk(rounds(4,st(4,v,h,'Steady'),st(1.5,3.2,0,'Easy'))),blk(rounds(3,st(7,v,h,'Steady'),st(1.5,3.2,0,'Easy'))),blk(rounds(2,st(12,v,h,'Steady'),st(2,3.2,0,'Easy'))),blk([st([25,28,30][d],4.2,0,'Without stopping')])][w]}},
+{id:'hills',n:'Hill legs',w:4,d:'From gentle slopes to a proper climb.',make:(w,d)=>d===1?blk([st(20+w*3,4.2,1,'Rolling base')]):d===2?blk([2,3+w,4+w,Math.min(9,5+w),4+w,2].map((h,i)=>st(2.5,3.9,h,i<4?'Climb':'Ease off'))):[
+ blk(rounds(5,st(2,3.8,4,'Hill'),st(2,3.8,0,'Flat'))),blk(rounds(5,st(2.5,3.8,5,'Hill'),st(2,4,1,'Flat'))),blk(rounds(4,st(4,3.8,6,'Hill'),st(2,4,1,'Flat'))),blk(rounds(3,st(6,3.8,7,'Hill'),st(2,4,1,'Flat')))][w]},
+{id:'jog',n:'From walking to jogging',w:6,jog:1,d:'Short jogs that grow week by week. Needs the handlebar up and a speed limit of 7.5.',make:(w,d)=>blk(rounds([6,6,6,4,3,2][w]+(d===2&&w<5?1:0),st([1,1.5,2,3,5,8][w],7.5,0,'Jog'),st([2,2,2,2,2.5,3][w],4.5,0,'Walk')))}];
+const plan=()=>{const p=store.get('plan',null);return p?.id?p:null},savePlan=p=>{store.set('plan',{...p,u:Date.now()});refresh()};
+function planNow(){const p=plan();if(!p)return null;const P=PLANS.find(x=>x.id===p.id),i=p.done.length,tot=P.w*3,ago=i?(Date.now()-p.done[i-1].t)/864e5:99,gap=i&&ago>10,lvl=clamp(sum(p.done,x=>x.f||0)-(gap?1:0),-4,4);
+ const steps=j=>P.make(Math.floor(j/3),j%3).map(s=>/^(Warm|Cool)/.test(s.n)?s:s.h>=4?{...s,h:clamp(s.h+lvl,1,9)}:{...s,v:Math.round((s.v+lvl*.2)*10)/10});
+ return{p,P,i,tot,lvl,gap,steps,over:i>=tot,rest:i&&dayKey(p.done[i-1].t)===dayKey(Date.now()),name:`Week ${Math.floor(i/3)+1}, day ${i%3+1}`}}
+function planCard(){const c=planNow();if(!c)return'';if(c.over)return`<div class="card"><h3>${c.P.n}: finished</h3><p class="mute sm" style="margin:4px 0 12px">All ${c.tot} sessions done. Pick your next plan whenever you like.</p><button class="btn full" data-pend>Choose another plan</button></div>`;
+ const s=c.steps(c.i);return`<div class="card"><div class="row between"><h3>${c.name}</h3><span class="mute sm num">${mins(s)} min</span></div><p class="mute sm">${c.rest?'Done for today. Rest, then do this one tomorrow or the day after.':c.gap?'Welcome back. This one is a little easier than before.':c.P.n}</p><div class="trail mt" data-ptrail></div><div class="meter mt"><i style="width:${c.i/c.tot*100}%"></i></div><p class="mute sm" style="margin:6px 0 12px">${c.i} of ${c.tot} sessions done</p><button class="btn ${c.rest?'':'pri'} full" data-pgo>${c.rest?'Look at the next one':'Open session'}</button></div>`}
+function planWire(el){const c=planNow();el.querySelectorAll('[data-ptrail]').forEach((t,i)=>{t.id=el.id+'t'+i;trail(t,hillsOf(c.steps(c.i)),null,{h:40})});
+ el.querySelectorAll('[data-pgo]').forEach(b=>b.onclick=()=>{const c=planNow();detail({w:{id:'plan',n:c.name,d:c.P.n+'. '+c.P.d},s:c.steps(c.i),plan:c.i})});el.querySelectorAll('[data-pend]').forEach(b=>b.onclick=()=>{savePlan({id:null});showTab('trails');pickView('plansv')})}
+let quit=0;
+function drawPlans(){const c=planNow(),el=$('plansv');el.innerHTML=(c?`<h2 style="margin-top:0">Your plan</h2>${planCard()}${c.over?'':'<button class="btn full mt" id="pquit" style="background:none;color:var(--red)">Leave this plan</button>'}`:'<p class="mute" style="margin-bottom:14px">Three walks a week with rest days between. After each one you say how it felt, and the next adjusts.</p>')+`${c?'<h2>Other plans</h2>':''}`+PLANS.filter(P=>P.id!==c?.P.id).map(P=>`<div class="card" style="margin-bottom:12px"><div class="row between"><h3>${P.n}</h3><span class="mute sm">${P.w} weeks</span></div><p class="mute sm" style="margin:4px 0 12px">${P.d}</p><button class="btn full" data-pstart="${P.id}">${c?'Switch to this plan':'Start plan'}</button></div>`).join('');
+ planWire(el);$$('[data-pstart]').forEach(b=>b.onclick=()=>{if(planNow()&&!planNow().over&&b.textContent!=='Tap again to switch')return b.textContent='Tap again to switch';savePlan({id:b.dataset.pstart,done:[]});scrollTo(0,0);toast('Plan started')});
+ if($('pquit'))$('pquit').onclick=()=>{if(Date.now()-quit>4000){quit=Date.now();return $('pquit').textContent='Tap again to leave'}savePlan({id:null})};
+ $('phome').innerHTML=c?'<h2>Your plan</h2>'+planCard():'';planWire($('phome'))}
+const feelRow='<div class="card mt" id="feel"><h3>How did that feel?</h3><div class="grid2 mt" style="grid-template-columns:repeat(3,1fr);gap:8px"><button class="btn" data-f="-1">Too hard</button><button class="btn" data-f="0">Good</button><button class="btn" data-f="1">Too easy</button></div></div>';
+function feelWire(){$$('[data-f]').forEach(b=>b.onclick=()=>{const p=plan();if(!p?.done.length)return;const f=+b.dataset.f;p.done[p.done.length-1].f=f;savePlan(p);$('feel').innerHTML=`<p>${f<0?'Got it. The next one is a little easier.':f>0?'Got it. The next one is a little harder.':'Good. The next one follows the plan.'}</p>`})}
+
+/* ---------- daily goals and progress ---------- */
+const GOALS={kcal:['Energy','kcal',200,10,'--climb'],min:['Walking','min',30,5,'--time'],steps:['Steps','',6000,500,'--steps']},goalOf=k=>store.get('g_'+k,GOALS[k][2]);
+function kcal(w){const s=w.s||w.m*60;if(!s)return 0;const v=w.km*60000/s,g=w.km?(w.up||0)/(w.km*1000):0;return Math.round(s/60*((v>120?.2*v+.9*v*g:.1*v+1.8*v*g)+3.5)*store.get('kg',75)/200)}
+const arc=(r,f)=>{const a=x=>(x*270+135)*Math.PI/180,p=x=>`${(60+r*Math.cos(a(x))).toFixed(2)} ${(60+r*Math.sin(a(x))).toFixed(2)}`;return`M${p(0)}A${r} ${r} 0 ${f*270>180?1:0} 1 ${p(f)}`};
+function drawGoals(steps){const t=dayOf(),v={kcal:sum(t,kcal),min:mn(t),steps};
+ $('goals').innerHTML=`<div class="glist">${Object.entries(GOALS).map(([k,[n,u,,,c]])=>`<div><span class="cat" style="color:var(${c})">${n}</span><p class="num"><b>${v[k].toLocaleString('en')}</b><span class="mute"> of ${goalOf(k).toLocaleString('en')} ${u}</span></p></div>`).join('')}</div>
+ <svg viewBox="0 0 120 120" role="img" aria-label="${Object.entries(GOALS).map(([k,[n]])=>`${n} ${Math.round(v[k]/goalOf(k)*100)} percent`).join(', ')}">${Object.entries(GOALS).map(([k,[,,,,c]],i)=>{const r=52-i*15,f=Math.min(1,v[k]/goalOf(k));return`<path d="${arc(r,1)}" stroke="var(${c})" opacity=".18"/>${f>.005?`<path d="${arc(r,f)}" stroke="var(${c})"/>`:''}`}).join('')}${Object.keys(GOALS).every(k=>v[k]>=goalOf(k))?'<path d="M50 60l7 7 13-14" stroke="var(--time)" style="stroke-width:5"/>':''}</svg>`}
+let pby='km';const PBY={km:['Distance','km',w=>+w.km,'--dist'],min:['Time','min',w=>w.m,'--time'],up:['Climbed','m',w=>w.up||0,'--climb']};
+function drawProgress(){const l=logs(),[n,u,f,c]=PBY[pby],now=new Date(),mk=i=>{const a=new Date(now.getFullYear(),now.getMonth()-5+i,1),b=new Date(now.getFullYear(),now.getMonth()-4+i,1);return{a,t:sum(l.filter(w=>w.t>=+a&&w.t<+b),f)}},ms=[0,1,2,3,4,5].map(mk),mx=Math.max(1,...ms.map(m=>m.t)),r=v=>pby==='km'?v.toFixed(1):Math.round(v);
+ const la=new Date(now.getFullYear(),now.getMonth()-1,1),end=new Date(now.getFullYear(),now.getMonth(),0).getDate(),lb=new Date(now.getFullYear(),now.getMonth()-1,Math.min(end,now.getDate()),23,59,59),was=sum(l.filter(w=>w.t>=+la&&w.t<=+lb),f),is=ms[5].t,df=is-was;
+ const best=(g,ok=()=>true)=>l.filter(ok).reduce((b,w)=>!b||g(w)>g(b)?w:b,null),wks={};l.forEach(w=>{const d=new Date(w.t);d.setHours(0,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);wks[+d]=(wks[+d]||0)+ +w.km});const bw=Object.entries(wks).sort((a,b)=>b[1]-a[1])[0];
+ const pace=w=>w.km/(w.s?w.s/3600:w.m/60),days=[...new Set(l.map(w=>dayKey(w.t)))].sort();let run=0,top=0,pv=null;for(const d of days){run=pv&&Math.round((new Date(d)-new Date(pv))/864e5)===1?run+1:1;top=Math.max(top,run);pv=d}
+ const day=t=>new Date(+t).toLocaleDateString('en',{day:'numeric',month:'short',year:'numeric'}),row=(a,b,d)=>`<div class="li"><div class="grow"><h3>${a}</h3><p class="mute sm">${d}</p></div><b class="num">${b}</b></div>`,A=best(w=>w.m),B=best(w=>+w.km),C=best(w=>w.up||0),D=best(pace,w=>w.m>=10);
+ $('pbody').innerHTML=`<div class="card"><div class="cat" style="color:var(${c})">${n}</div><div class="big num" style="margin-top:4px">${r(is)}<small>${u} this month</small></div><p class="mute sm">${was&&Math.abs(df)<.05?'The same as by this day last month':was?`${r(Math.abs(df))} ${u} ${df>=0?'more':'less'} than by this day last month`:'Nothing yet from last month to compare with'}</p><div class="mbars">${ms.map((m,i)=>`<div class="${i===5?'now':''}"><span class="num">${m.t?r(m.t):''}</span><i style="height:${m.t/mx*92}px;background:var(${c})"></i>${m.a.toLocaleDateString('en',{month:'short'})}</div>`).join('')}</div></div>
+ <h2>Personal bests</h2><div class="list">${l.length?row('Longest walk',A.m+' min',day(A.t))+row('Farthest',(+B.km).toFixed(2)+' km',day(B.t))+(C.up?row('Most climbed',C.up+' m',day(C.t)):'')+(D?row('Fastest',pace(D).toFixed(1)+' km/h',day(D.t)+', walks of 10 minutes or more'):'')+row('Best week',bw[1].toFixed(1)+' km','Week of '+day(bw[0]))+row('Longest streak',top+(top===1?' day':' days'),'Days in a row'):'<div class="li mute">Your bests show up after your first walk.</div>'}</div>`}
+$$('[data-pby]').forEach(b=>b.onclick=()=>{pby=b.dataset.pby;$$('[data-pby]').forEach(x=>x.classList.toggle('on',x===b));drawProgress()});
+const openProgress=()=>{drawProgress();$('progdlg').showModal();$('progdlg').scrollTop=0};
+
+/* ---------- streaming: overlay and chat votes ---------- */
+const strm=()=>({on:false,chan:'',votes:false,max:5,hr:false,...store.get('stream',{})}),setStrm=o=>{const s={...strm(),...o};if(!s.code)s.code=crypto.randomUUID();store.set('stream',s);drawStrm();return s};
+const HILLS=[['Flat',()=>0],['Rolling',m=>Math.max(1,Math.round(m/2))],['Steep',m=>m]];
+let chat=null,sent=0,liveErr=0;
+function drawStrm(){const s=strm();$('son').checked=s.on;$('svote').checked=s.votes;$('shr').checked=s.hr;if(document.activeElement!==$('schan'))$('schan').value=s.chan;$('smax').textContent=s.max+'%';$('sinfo2').textContent=cloudLive?'':'Sign in on the Family tab first. The overlay gets its numbers through your account.'}
+$('openstrm').onclick=()=>{drawStrm();$('strmdlg').showModal()};$('son').onchange=()=>setStrm({on:$('son').checked});$('shr').onchange=()=>setStrm({hr:$('shr').checked});
+$('svote').onchange=()=>setStrm({votes:$('svote').checked});$('schan').onchange=()=>setStrm({chan:$('schan').value.trim().replace(/^.*twitch\.tv\//i,'').replace(/^[@#]/,'').toLowerCase().replace(/[^a-z0-9_]/g,'')});
+$$('[data-smax]').forEach(b=>b.onclick=()=>setStrm({max:clamp(strm().max+ +b.dataset.smax,2,9)}));
+$('scopy').onclick=()=>copyText(new URL('overlay.html#'+setStrm({}).code,location.href).href).then(()=>toast('Overlay link copied'),()=>toast("Couldn't copy the link."));
+function chatOn(){const s=strm();if(chat||!s.on||!s.votes||!s.chan)return;const ws=chat=new WebSocket('wss://irc-ws.chat.twitch.tv:443');ws.onopen=()=>{ws.send('NICK justinfan'+(10000+Math.floor(Math.random()*80000)));ws.send('JOIN #'+s.chan)};
+ ws.onmessage=e=>{for(const l of String(e.data).split('\r\n')){if(l.startsWith('PING'))ws.send('PONG :tmi.twitch.tv');const m=l.match(/^(?:@\S+ )?:(\w+)!\S+ PRIVMSG #\S+ :\s*!?([123])\s*$/);if(m&&S?.vote)S.vote.by[m[1]]=+m[2]-1}};ws.onclose=()=>{if(chat===ws)chat=null};ws.onerror=()=>note('chat connection failed')}
+const chatOff=()=>{const c=chat;chat=null;c?.close()};
+const tally=v=>HILLS.map((_,i)=>Object.values(v.by).filter(x=>x===i).length);
+const canVote=()=>{const q=S?.what.q;return q&&q.kind!=='draw'&&!q.zone&&strm().on&&strm().votes};
+function voteTick(now){if(!canVote()||S.paused)return;chatOn();const m=strm().max;if(S.hillEnd&&now>S.hillEnd){S.hillEnd=0;setIncline(S.hillBack);toast('Back to your own incline')}
+ if(!S.vote){if(!S.nextVote)S.nextVote=now+90000;if(now>S.nextVote&&!S.hillEnd&&chat?.readyState===1&&!(S.what.q.kind==='time'&&S.what.q.min*60-S.secs<240)){S.vote={by:{},end:now+40000};toast('Chat is voting on your next hill')}}
+ else if(now>S.vote.end){const t=tally(S.vote),top=Math.max(...t);S.vote=null;S.nextVote=now+240000;if(!top)return toast('Nobody voted, so nothing changes');const i=t.indexOf(top),h=Math.min(m,HILLS[i][1](m));S.hillBack=reg.inc.t;S.hillEnd=now+120000;setIncline(h);S.won={n:HILLS[i][0],h,at:now};const x=`Chat picked ${HILLS[i][0].toLowerCase()}, ${h} percent, for two minutes`;toast(x);say(x)}}
+function streamTick(now,end){const s=strm();if(!s.on||!cloudLive||sim||!S&&!end)return;if(!end&&now-sent<4000)return;sent=now;
+ const p=end?{on:false}:{on:true,name:S.name,v:+spd.toFixed(1),inc:reg.inc.t,km:+S.km.toFixed(2),secs:Math.round(S.secs),up:Math.round(S.up),steps:Math.round(S.km*1350),paused:!!S.paused,max:s.max,...(s.hr&&fresh()&&{hr:hr.bpm}),...(S.vote&&{vote:{left:Math.round((S.vote.end-now)/1000),n:HILLS.map(([n,f])=>`${n} ${f(s.max)}%`),c:tally(S.vote)}}),...(S.won&&now-S.won.at<15000&&{won:`${S.won.n} ${S.won.h}%`})};
+ cloudLive(s.code||setStrm({}).code,p).then(()=>liveErr=0,e=>{note('overlay: '+e.message);if(++liveErr===2)toast('The overlay is blocked. Publish the new firestore.rules in Firebase.')})}
+
+/* everything that runs once a second during a walk */
+function moreTick(now){if(fresh()&&!S.paused){S.hSum=(S.hSum||0)+hr.bpm;S.hDur=(S.hDur||0)+1;S.hMax=Math.max(S.hMax||0,hr.bpm)}if(!S.paused){zoneTick(now);voteTick(now)}streamTick(now)}
+
 /* ---------- wiring ---------- */
 $$('nav')[0].innerHTML=[['home','home','Summary'],['walk','walk','Walk'],['trails','climb','Workouts'],['family','fam','Family']].map(([k,i,n])=>`<button data-go="${k}">${ic(i)}${n}</button>`).join('');
 function showTab(t){$$('.tab').forEach(x=>x.classList.toggle('on',x.dataset.t===t));$$('nav [data-go]').forEach(b=>{b.classList.toggle('on',b.dataset.go===t);b.toggleAttribute('aria-current',b.dataset.go===t)});scrollTo(0,0);refresh()}
@@ -403,12 +529,13 @@ $('connect').onclick=connect;$('unitbtn').onclick=()=>{unit=unit===.1?MPH:.1;sto
 $('pause').onclick=pause;$('stop').onclick=stopNow;$('cancel').onclick=()=>{clearInterval(timer);$('count').hidden=true;if(S.secs>0){S.paused=true;live()}else{S=null;sim=false;if(ready)player.pauseVideo();document.body.classList.remove('live-on');if(native)ask('walking',{on:false}).catch(()=>{})}};
 $('vidbtn').onclick=()=>setVideo(novid());$('vidset').onchange=()=>setVideo($('vidset').checked);
 $('eye').onclick=()=>{const on=document.body.classList.toggle('vid');if(on)toast('Video only. Tap the eye to bring controls back.')};
-$$('#live [data-s]').forEach(b=>b.onclick=()=>{const d=+b.dataset.s,o=reg.spd.t;setSpeed(o+d);if(S?.segs)S.adj+=reg.spd.t-o;if(reg.spd.t===o&&d>0)toast(`Your limit is ${cap()} km/h. Change it in Settings.`)});
-$$('#live [data-i]').forEach(b=>b.onclick=()=>{setIncline(reg.inc.t+ +b.dataset.i);if($('rec').checked&&!novid()){const h=store.get('hills',{}),t=vtime();h[cur.id]=[...(h[cur.id]||[]).filter(p=>p[0]<t),[t,reg.inc.t]];store.set('hills',h)}});
+$$('#live [data-s]').forEach(b=>b.onclick=()=>{const d=+b.dataset.s*(S?.draw?.4:1),o=reg.spd.t;setSpeed(o+d);if(S?.segs)S.adj+=reg.spd.t-o;if(reg.spd.t===o&&d>0)toast(`Your limit is ${cap()} km/h. Change it in Settings.`)});
+$$('#live [data-i]').forEach(b=>b.onclick=()=>{if(S)S.hillEnd=0;if(S)S.zat=Date.now();setIncline(reg.inc.t+ +b.dataset.i);if($('rec').checked&&!novid()){const h=store.get('hills',{}),t=vtime();h[cur.id]=[...(h[cur.id]||[]).filter(p=>p[0]<t),[t,reg.inc.t]];store.set('hills',h)}});
 const stepper=(a,k,d,lo,hi)=>$$(`[data-${a}]`).forEach(b=>b.onclick=()=>{store.set(k,clamp(Math.round((store.get(k,d)+ +b.dataset[a])*10)/10,lo,hi));refresh()});
-stepper('cap','cap',6.4,2,12);stepper('goal','goal',7,1,100);
+stepper('cap','cap',6.4,2,12);stepper('goal','goal',7,1,100);for(const k in GOALS)stepper('g'+k,'g_'+k,GOALS[k][2],GOALS[k][3],k==='steps'?50000:2000);stepper('kg','kg',75,30,250);
+$$('[data-age]').forEach(b=>b.onclick=()=>{const a=store.get('age',0);store.set('age',a?clamp(a+ +b.dataset.age,14,99):30);refresh()});$('getapp').onclick=()=>native?location.href=APK:open(APK);
 $('findform').onsubmit=e=>{e.preventDefault();find($('place').value)};$('openset').onclick=()=>$('settings').showModal();
 $('key').value=store.get('key','');$('key').onchange=()=>store.set('key',$('key').value.trim());$('voice').checked=store.get('voice',true);$('voice').onchange=()=>store.set('voice',$('voice').checked);
 $('copylog').onclick=()=>copyText(bt.join('\n')||'Nothing yet').then(()=>toast('Copied'),()=>toast("Couldn't copy. Select the text instead."));
-var cloud=null,drawBoard=()=>{};let boardBy='wx';$$('[data-b]').forEach(b=>b.onclick=()=>{boardBy=b.dataset.b;$$('[data-b]').forEach(x=>x.classList.toggle('on',x===b));drawBoard()}); // set by sync.js
-setVideo(!novid());dot();showTab('home');drawHealth();const showVer=()=>$('ver').textContent=`Trailpad 9, ${native?'Android app '+(appVer||'?')+(appVer<2?' (update needed)':''):'website'}`;showVer();if(native)ask('hello').then(v=>{appVer=v.version||1;showVer();healthCheck()},()=>{});
+var cloud=null,cloudLive=null,drawBoard=()=>{};let boardBy='wx';$$('[data-b]').forEach(b=>b.onclick=()=>{boardBy=b.dataset.b;$$('[data-b]').forEach(x=>x.classList.toggle('on',x===b));drawBoard()}); // set by sync.js
+rescue();setVideo(!novid());dot();showTab('home');drawHealth();const showVer=()=>$('ver').textContent=`Trailpad 10, ${native?'Android app '+(appVer||'?')+(appVer<NEWEST?' (update needed)':''):'website'}`;showVer();if(native)ask('hello').then(v=>{appVer=v.version||1;showVer();healthCheck();autoSoon(400)},()=>{});

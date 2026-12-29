@@ -38,6 +38,7 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
     private lateinit var treadmill: Treadmill
+    private lateinit var pulse: Treadmill
     private lateinit var health: Health
     private var page: JavaScriptReplyProxy? = null
     private var speech: TextToSpeech? = null
@@ -54,6 +55,11 @@ class MainActivity : ComponentActivity() {
         afterBluetooth = null
         next?.invoke(treadmill.enabled())
     }
+    private var afterNotify: (() -> Unit)? = null
+    private val askNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        afterNotify?.invoke()
+        afterNotify = null
+    }
     private val askHealth = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) {
         afterHealth?.invoke()
         afterHealth = null
@@ -61,7 +67,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        treadmill = Treadmill(this) { event -> page?.postMessage(event.toString()) }
+        val tell: (JSONObject) -> Unit = { event -> page?.postMessage(event.toString()) }
+        treadmill = Treadmill(applicationContext, "belt", tell)
+        pulse = Treadmill(applicationContext, "hr", tell)
+        Walk.treadmill = treadmill
+        Walk.toPage = { event -> tell(JSONObject().put("ev", event)) }
         health = Health(this)
         speech = TextToSpeech(this) { status -> if (status == TextToSpeech.SUCCESS) speech?.language = Locale.UK }
         openPage()
@@ -79,6 +89,7 @@ class MainActivity : ComponentActivity() {
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.settings.mediaPlaybackRequiresUserGesture = false
+        web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (!request.isForMainFrame || request.url.toString().startsWith(HOME)) return false
@@ -90,6 +101,7 @@ class MainActivity : ComponentActivity() {
             }
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 page = null
+                Walk.abandon(applicationContext)
                 view.destroy()
                 openPage()
                 return true
@@ -116,22 +128,46 @@ class MainActivity : ComponentActivity() {
         val done: (JSONObject?, String?) -> Unit = { value, error ->
             reply.postMessage(JSONObject().put("id", id).put("value", value ?: JSONObject.NULL).put("error", error ?: JSONObject.NULL).toString())
         }
+        val device = if (m.optString("dev") == "hr") pulse else treadmill
         when (m.optString("cmd")) {
-            "hello" -> done(JSONObject().put("version", 2).put("tv", packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)), null)
-            "scan" -> withBluetooth { problem -> if (problem == null) treadmill.scan(done) else done(null, problem) }
-            "scanStop" -> { treadmill.stopScan(); done(null, null) }
-            "open" -> treadmill.open(m.optString("device"), strings(m.optJSONArray("listen")), done)
-            "close" -> { treadmill.close(); done(null, null) }
-            "read" -> treadmill.read(m.optString("char"), done)
+            "hello" -> done(JSONObject().put("version", 3).put("tv", packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)), null)
+            "scan" -> withBluetooth(m.optBoolean("quiet")) { problem -> if (problem == null) device.scan(m.optInt("seconds", 20), done) else done(null, problem) }
+            "scanStop" -> { device.stopScan(); done(null, null) }
+            "open" -> device.open(m.optString("device"), strings(m.optJSONArray("listen")), done)
+            "close" -> { device.close(); done(null, null) }
+            "read" -> device.read(m.optString("char"), done)
             "write" -> {
                 val list = m.optJSONArray("bytes") ?: JSONArray()
-                treadmill.write(m.optString("char", "2ad9"), ByteArray(list.length()) { list.getInt(it).toByte() }, m.optBoolean("first"), done)
+                device.write(m.optString("char", "2ad9"), ByteArray(list.length()) { list.getInt(it).toByte() }, m.optBoolean("first"), done)
             }
             "appSettings" -> {
                 runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))) }
                 done(null, null)
             }
-            "walking" -> { walking(m.optBoolean("on")); done(null, null) }
+            "walking" -> {
+                val on = m.optBoolean("on")
+                walking(on)
+                if (on && m.optBoolean("belt")) {
+                    Walk.stop = message(m.optJSONObject("stop"))
+                    Walk.pause = message(m.optJSONObject("pause"))
+                    Walk.title = m.optString("title", "Walk")
+                    Walk.text = m.optString("text")
+                    Walk.paused = false
+                    Walk.start(applicationContext)
+                } else Walk.end(applicationContext)
+                done(null, null)
+            }
+            "notify" -> {
+                Walk.title = m.optString("title")
+                Walk.text = m.optString("text")
+                Walk.paused = m.optBoolean("paused")
+                done(null, null)
+            }
+            "notifyAsk" -> {
+                val name = "android.permission.POST_NOTIFICATIONS"
+                if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(name) == PackageManager.PERMISSION_GRANTED) done(null, null)
+                else { afterNotify = { done(null, null) }; askNotify.launch(name) }
+            }
             "say" -> { speech?.speak(m.optString("text"), TextToSpeech.QUEUE_FLUSH, null, "trailpad"); done(null, null) }
             "copy" -> {
                 getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Trailpad", m.optString("text")))
@@ -169,20 +205,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun message(o: JSONObject?): Walk.Message? {
+        val list = o?.optJSONArray("bytes") ?: return null
+        return Walk.Message(o.optString("char"), ByteArray(list.length()) { list.getInt(it).toByte() })
+    }
+
     private fun strings(list: JSONArray?) = List(list?.length() ?: 0) { list!!.getString(it) }
 
-    /** Sorts out permission, the Bluetooth switch and, on older phones, location. Passes on what is wrong, or null. */
-    private fun withBluetooth(next: (String?) -> Unit) {
+    /** Sorts out permission, the Bluetooth switch and, on older phones, location. Passes on what is wrong, or null.
+     * Quiet never shows a question: it is for connecting by itself. */
+    private fun withBluetooth(quiet: Boolean, next: (String?) -> Unit) {
         if (!treadmill.available()) return next("This device has no Bluetooth")
         val needed = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
         else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
         if (needed.any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }) {
-            afterBluetooth = { ok -> if (ok) withBluetooth(next) else next("NO_PERMISSION") }
+            if (quiet) return next("NO_PERMISSION")
+            afterBluetooth = { ok -> if (ok) withBluetooth(false, next) else next("NO_PERMISSION") }
             askBluetooth.launch(needed)
             return
         }
         if (!treadmill.enabled()) {
-            afterBluetooth = { ok -> if (ok) withBluetooth(next) else next("Bluetooth is off. Turn it on and try again") }
+            if (quiet) return next("Bluetooth is off")
+            afterBluetooth = { ok -> if (ok) withBluetooth(false, next) else next("Bluetooth is off. Turn it on and try again") }
             runCatching { turnOnBluetooth.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
                 .onFailure { afterBluetooth = null; next("Bluetooth is off. Turn it on and try again") }
             return
@@ -202,7 +246,13 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        treadmill.close()
+        // Closing the app must never leave the belt running with nobody in control.
+        if (Walk.active) {
+            Walk.send(Walk.stop) { treadmill.close() }
+            Walk.end(applicationContext)
+        } else treadmill.close()
+        pulse.close()
+        Walk.toPage = null
         speech?.shutdown()
         web.destroy()
         super.onDestroy()

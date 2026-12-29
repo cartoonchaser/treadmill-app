@@ -4,6 +4,12 @@ service cloud.firestore {
     match /users/{uid} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
+    // The stream overlay reads a walk by its long secret code. Only its owner can write it.
+    match /live/{code} {
+      allow get: if true;
+      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if request.auth != null && resource.data.uid == request.auth.uid;
+    }
     match /families/{code}/members/{uid} {
       allow write: if request.auth != null && request.auth.uid == uid;
       allow read: if request.auth != null &&
