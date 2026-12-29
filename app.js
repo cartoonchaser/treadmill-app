@@ -246,7 +246,7 @@ document.addEventListener('visibilitychange',()=>{if(S&&!document.hidden)wake()}
 async function begin(what,preview){ // what: {q:quick walk}|{w:workout,s:steps}|{a:adventure}
  if(S)return;if(!preview&&(!cp||auto.busy)&&!await connect())return;if(S)return;sim=!!preview;
  const a=what.a,q=what.q,segs=what.s||a?.segs,pl=P(a?.place||what.w?.place);if(pl)choose(pl);
- S={what,segs,name:a?.n||what.w?.n||(q?.kind==='draw'?'Drawing walk':q?.kind==='time'?q.min+' min walk':q?.kind==='dist'?q.km+' km walk':'Free walk'),draw:q?.kind==='draw',secs:0,km:0,up:0,t:0,seg:-1,adj:0,finds:0,paused:false,moved:false,gap:150,caught:0,base:a?.id==='summit'?game().camp||0:0};
+ S={what,segs,name:a?.n||what.w?.n||(q?.kind==='draw'?'Drawing walk':q?.kind==='time'?q.min+' min walk':q?.kind==='dist'?q.km+' km walk':'Free walk'),draw:q?.kind==='draw',secs:0,km:0,up:0,t:0,seg:-1,adj:0,finds:0,paused:false,moved:false,gap:150,caught:0,base:a?.id==='summit'?game().camp||0:0};if(realSteps)S.hb=+(realSteps[dayKey(Date.now())]||0);
  spd=sim?0:spd;reg.spd.t=clamp(segs?segs[0].v:a?.speed||q?.v||3.5,range.min,cap());reg.inc.t=segs?segs[0].h:a?.inc||q?.h||0;reg.spd.ok=reg.inc.ok=false;reg.spd.tries=reg.inc.tries=0;
  document.body.classList.add('live-on');document.body.classList.remove('vid');document.body.classList.toggle('draw',S.draw);if(q?.zone&&!fresh())toast('No heart rate yet, so your incline stays as set.');$('calmart').innerHTML=a?scene(a.id):'';setVideo(!novid());if(ready&&!novid()&&!S.draw){player.loadVideoById(cur.id,12);player.playVideo()}wake();walkOn();live();countdown()}
 function countdown(){let n=3;$('num').textContent=n;$('count').hidden=false;clearInterval(timer);timer=setInterval(()=>{if(--n)return $('num').textContent=n;clearInterval(timer);$('count').hidden=true;go()},1000)}
@@ -330,10 +330,14 @@ function finish(){const s=S;S=null;stopAt=Date.now();if(ready)player.pauseVideo(
 const ic=n=>`<svg class="i" viewBox="0 0 24 24"><use href="#i-${n}"/></svg>`;
 const tile=(c,i,n,v,u)=>`<div class="card"><span class="cat" style="color:var(--${c})">${ic(i)}${n}</span><div class="big num" style="margin-top:8px">${v}<small>${u}</small></div></div>`;
 let sel=6;
+// Samsung Health can take hours to hand steps to Health Connect. Until a walk shows up there, count it from the treadmill distance.
+// hb is what Health Connect said just before the walk, so it is never counted twice.
+function stepsOn(k,l){const w=l.filter(x=>dayKey(x.t)===k).sort((a,b)=>a.t-b.t),est=Math.round(km(w)*1350);if(!realSteps)return{n:est,add:0};
+ const have=+(realSteps[k]||0),hb=w[0]?.hb,late=est>50&&(hb!=null?have-hb<est*.7:have<est*.7),n=late?(hb!=null?Math.max(have,hb+est):have+est):have;return{n,add:n-have}}
 function refresh(){const l=logs(),g=game(),t=dayOf(),wk=l.filter(w=>w.t>=monday()),goal=store.get('goal',7);
  $('date').textContent=new Date().toLocaleDateString('en',{weekday:'long',day:'numeric',month:'long'});
- const d7=[...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);return{d,n:realSteps?+(realSteps[dayKey(d)]||0):Math.round(km(l.filter(w=>dayKey(w.t)===dayKey(d)))*1350)}}),mx=Math.max(2000,...d7.map(x=>x.n));
- $('stepsrc').textContent=realSteps?'From Health Connect':'Estimated from treadmill distance';$('csteps').textContent=d7[sel].n.toLocaleString('en');$('cday').textContent=sel===6?'Today':d7[sel].d.toLocaleDateString('en',{weekday:'long'});
+ const d7=[...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);return{d,...stepsOn(dayKey(d),l)}}),mx=Math.max(2000,...d7.map(x=>x.n));
+ $('stepsrc').textContent=!realSteps?'Estimated from treadmill distance':d7[sel].add?`${(d7[sel].n-d7[sel].add).toLocaleString('en')} from Health Connect, about ${d7[sel].add.toLocaleString('en')} from the treadmill`:'From Health Connect';$('csteps').textContent=d7[sel].n.toLocaleString('en');$('cday').textContent=sel===6?'Today':d7[sel].d.toLocaleDateString('en',{weekday:'long'});
  $('chart').innerHTML=d7.map((x,i)=>`<button class="${i===sel?'sel':''}" data-d="${i}" aria-label="${x.d.toLocaleDateString('en',{weekday:'long'})}, ${x.n} steps"><i style="height:${x.n/mx*96}px"></i>${x.d.toLocaleDateString('en',{weekday:'narrow'})}</button>`).join('');
  $$('#chart button').forEach(b=>b.onclick=()=>{sel=+b.dataset.d;refresh()});
  const n=streak();$('tiles').innerHTML=tile('dist','dist','Distance',km(t).toFixed(1),'km')+tile('climb','climb','Climbed',Math.round(up(t)),'m')+tile('nut','fire','Streak',n,n===1?'day':'days')+(()=>{const m=new Date();m.setDate(1);m.setHours(0,0,0,0);return`<button class="card" id="toprog" style="text-align:left"><span class="cat" style="color:var(--tint)">${ic('home')}This month</span><div class="big num" style="margin-top:8px">${km(l.filter(w=>w.t>=+m)).toFixed(1)}<small>km</small></div><span class="sm" style="color:var(--tint);font-weight:600">See progress</span></button>`})();$('toprog').onclick=openProgress;drawGoals(d7[6].n);drawPlans();$('oldapp').hidden=!(native&&appVer&&appVer<NEWEST);
@@ -352,6 +356,8 @@ function drawHealth(){const h=health,b=$('hcb');b.hidden=false;
  else if(h?.save){$('hcs').textContent=h.steps?'On. Walks are saved, steps are read.':'On for walks. Steps are not allowed yet.';b.textContent='Manage';b.onclick=()=>ask('healthOpen').catch(e=>toast(e.message))}
  else{$('hcs').textContent='Save walks to Samsung Health, Google Health and other apps that use it.';b.textContent='Connect';b.onclick=async()=>{try{health=await ask('healthConnect');if(!health.save)toast('Access was not allowed. You can change it in Health Connect.');await healthCheck()}catch(e){toast(e.message)}}}}
 document.addEventListener('visibilitychange',()=>{if(native&&!document.hidden&&!S)healthCheck()});
+// keep looking while the app is open: steps from the watch arrive late
+setInterval(()=>{if(native&&health?.steps&&!document.hidden&&!S&&!document.querySelector('dialog[open]'))ask('healthSteps').then(v=>{if(JSON.stringify(v.days)!==JSON.stringify(realSteps)){realSteps=v.days;refresh()}}).catch(()=>{})},60000);
 window.nativeBack=()=>{const d=$$('dialog[open]').pop();if(d){d.id==='builder'?$('bcancel').click():d.close();return true}if(document.body.classList.contains('live-on')){toast('Press Stop to end your walk');return true}if(!$$('.tab.on')[0].matches('[data-t=home]')){showTab('home');return true}return false};
 function drawExplore(){const g=game(),done=store.get('done',0);
  $('advs').innerHTML=adventures.map((a,i)=>{const lock=i>done;return`<button class="adv" data-a="${i}" ${lock?'disabled':''}><div class="art">${scene(a.id)}${lock?`<div class="lock">Finish ${adventures[i-1].n} to unlock</div>`:''}</div><div class="body"><div class="row between"><h3 style="font-size:20px">${a.n}</h3><span class="stars">${g.stars[a.id]?'★'.repeat(g.stars[a.id])+'☆'.repeat(3-g.stars[a.id]):''}</span></div><p class="mute sm">${a.mode}: ${a.id==='summit'&&g.camp?`${g.camp} of 600 m climbed`:a.goal}</p></div></button>`}).join('');
@@ -488,7 +494,7 @@ const walkOn=()=>{if(native)ask('walking',{on:true,belt:!sim,title:S.name,text:'
 let noted=0,kept=0;
 function keepWalk(now){if(!S||sim)return;if(bg()&&now-noted>2500){noted=now;ask('notify',{title:S.lost?'Connection lost':S.paused?'Walk paused':S.name,text:S.lost?'Use the remote. Reconnecting…':`${clock(S.secs)}, ${S.km.toFixed(2)} km, ${spd.toFixed(1)} km/h`,paused:!!S.paused}).catch(()=>{})}
  if(now-kept>10000&&S.secs>=60){kept=now;store.set('live',entry(S,Math.round(S.secs*10/60+S.up*2)))}}
-const entry=(s,x)=>({t:Date.now(),m:Math.round(s.secs/60),km:+s.km.toFixed(2),up:Math.round(s.up),x,n:s.name,s:Math.round(s.secs),d:DEV,...(s.hDur>20&&{h:Math.round(s.hSum/s.hDur),hx:s.hMax})});
+const entry=(s,x)=>({t:Date.now(),m:Math.round(s.secs/60),km:+s.km.toFixed(2),up:Math.round(s.up),x,n:s.name,s:Math.round(s.secs),d:DEV,...(s.hDur>20&&{h:Math.round(s.hSum/s.hDur),hx:s.hMax}),...(s.hb!=null&&{hb:s.hb})});
 function rescue(){const w=store.get('live',null);if(!w)return;store.set('live',null);const l=logs();if(l.some(q=>Math.abs(q.t-w.t)<30000))return;store.set('log',[w,...l].sort((a,b)=>b.t-a.t).slice(0,2000));toast('Your last walk was cut off, so it was saved for you.')}
 
 /* ---------- heart rate ---------- */
