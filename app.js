@@ -99,37 +99,45 @@ const ftms={n:'standard',
 
 // UREVO's own protocol. A message is 02, the body, a check byte and 03.
 const frame=(...b)=>[2,...b,(b.reduce((a,x)=>a+x,0)&255)^0x5a,3];
-const MPH=.1609344;let unit=store.get('unit',MPH),incu=store.get('incu',.1),rawInc=0,incStill=0,logged='',loggedAt=0,raw=0,seen=0,full=0,unitVote=0,waits=[],lastSet={k:'',at:0};
+const MPH=.1609344;let unit=store.get('unit',MPH),incu=store.get('incu',.1),rawInc=0,incStill=0,logged='',loggedAt=0,state=0,cd=0,known=false,raw=0,seen=0,full=0,unitVote=0,waits=[],lastSet={k:'',at:0};
 const until=(test,ms)=>new Promise(ok=>{const w={test,ok};waits.push(w);setTimeout(()=>{waits=waits.filter(x=>x!==w);ok(null)},ms)});
 const talk=(c,b,test,ms=2500)=>{const w=until(test,ms);tx(c,b);return w};
 const urevo={n:'UREVO',
  async hello(){if(!await talk('fff2',frame(0x51),(c,b)=>c==='fff1'&&b[1]===0x51))return false;
-  await talk('fff2',frame(0x50,3),(c,b)=>c==='fff1'&&b[1]===0x50);
+  const hill=await talk('fff2',frame(0x50,3),(c,b)=>c==='fff1'&&b[1]===0x50&&b[2]===3);if(hill?.length>=7&&hill[3])setIncu(hill[3]>20?.1:1);
+  const top=await talk('fff2',frame(0x50,2),(c,b)=>c==='fff1'&&b[1]===0x50&&b[2]===2);if(top?.length>=7)await limits(top[3],top[4]);
   if(cp?.has('fee2'))await talk('fee2',[0x5a,0xa5,1,3,0,1,0x10,0,0,0xcc,0x76],(c,b)=>c==='fee1'&&b[0]===0x5a);return true},
  async start(){const g=gen,on=()=>g===gen&&belt&&cp,GO=frame(0x53,1,0,0,0,0,0,0,0,0);if(spd>.3)return;
-  await this.hello();if(!on())return;await wait(800);if(!on())return;tx('fff2',GO);await wait(180);if(!on())return;
-  await talk('fff2',frame(0x40,2),(c,b)=>c==='fff1'&&b[1]===0x40);if(!on())return;await wait(450);if(!on())return;
-  const ok=await talk('fff2',GO,(c,b)=>c==='fff1'&&b[1]===0x53,4000);if(!on())return;tx('fff2',frame(0x50,2));if(ok||spd>.3)return;
+  await this.hello();if(!on())return;const yes=(c,b)=>c==='fff1'&&(b[1]===0x53&&b[2]===1||b[1]===0x51&&(b[2]===2||b[2]===3));
+  if(await talk('fff2',GO,yes,1200)||!on())return; // most models start right here
+  tx('fff2',frame(0x40,2));await wait(600);if(!on())return;if(await talk('fff2',GO,yes,4000)||!on()||spd>.3)return;
   note('start was not confirmed');if(cp.has('2ad9')){note('trying the standard way');drv=ftms;ftms.start();walkOn()}else toast('The treadmill did not confirm the start. Try its remote.')},
- set(){const v=clamp(Math.min(Math.round(aim('spd')/unit),Math.floor(cap()/unit+.01)),1,255),b=frame(0x53,2,v,Math.round(aim('inc')/incu)),k=hex(b);if(k===lastSet.k&&Date.now()-lastSet.at<600)return;lastSet={k,at:Date.now(),v,i:b[4]};tx('fff2',b)},
+ set(k,r){if(cp.has('2ad9')&&r.tries>=(k==='spd'?5:3)){note('trying the standard way for '+k);return ftms.set(k,r)}
+  const v=clamp(Math.min(Math.round(aim('spd')/unit),Math.floor(cap()/unit+.01)),1,255),b=frame(0x53,2,v,Math.round(aim('inc')/incu)),id=hex(b);if(id===lastSet.k&&Date.now()-lastSet.at<600)return;lastSet={k:id,at:Date.now(),v,i:b[4]};tx('fff2',b)},
  raw:code=>({char:'fff2',bytes:code===2?frame(0x53,10):frame(0x53,3)}),stop(code){lastSet.k='';txStop('fff2',this.raw(code).bytes)},
- heard(b){if(b[0]!==2||b[1]!==0x51)return;seen=Date.now();
-  if(b.length>=25){const s=(b.slice(1,b.length-2).reduce((a,x)=>a+x,0)&255)^0x5a;if(s!==b[b.length-2])return note('unreadable status: '+hex(b));full=seen;raw=b[3];spd=raw*unit;readInc(b[4]);incSeen=b[4]*incu;const l=`belt says speed ${raw}, incline ${rawInc}, state ${b[2]}`;if(l!==logged&&seen-loggedAt>900){logged=l;loggedAt=seen;note(l)}}
-  else if(seen-full>1500)spd=0}};
+ heard(b){if(b[0]!==2||b[1]!==0x51)return;const n=b.length,sum8=(b.slice(1,n-2).reduce((a,x)=>a+x,0)&255)^0x5a;if(n<5||sum8!==b[n-2])return note('unreadable status: '+hex(b));
+  seen=Date.now();state=b[2];cd=state===2?b[3]:0;
+  if(n>=12){full=seen;raw=b[3];readInc(b[4]);spd=raw*unit;incSeen=b[4]*incu}else{raw=0;spd=0}
+  const l=n>=12?`belt says speed ${raw}, incline ${b[4]}, state ${state}`:`belt says state ${state}${cd?', starts in '+cd:''}`;
+  if(l!==logged||(n>=12&&seen-loggedAt>10000)){logged=l;loggedAt=seen;note(l+(n>=12?' | '+hex(b):''))}}};
+// max and min speed in the treadmill's own counting, next to the same limit in km/h from the standard channel
+async function limits(hi,lo){let k=0;if(cp.has('2ad4'))try{const g=await cp.read('2ad4');k=(g[2]+g[3]*256)/100}catch{}
+ const q=k/hi,u=Math.abs(q-.1)<.02?.1:Math.abs(q-MPH)<.02?MPH:0;if(u){known=true;if(u!==unit)lastSet.k='';unit=u;store.set('unit',u);store.set('unitok',1);$('unitbtn').textContent=u===.1?'km/h':'mph'}
+ if(hi>lo&&lo>0&&(u||store.get('unitok',0)))range={min:Math.round(lo*unit*10)/10,max:Math.round(hi*unit*10)/10};note(`limits ${lo} to ${hi}, that is ${range.min} to ${range.max} km/h`)}
 // incline comes in tenths of a percent or in whole ones. Nothing rests at 0.1 to 0.9, so that means whole ones.
-function readInc(v){if(v!==rawInc){rawInc=v;incStill=Date.now()}else if(incu===.1&&v>0&&v<10&&Date.now()-incStill>3500)setIncu(1)}
+function readInc(v){if(v!==rawInc){rawInc=v;incStill=Date.now()}else if(!known&&incu===.1&&v>0&&v<10&&Date.now()-incStill>3500)setIncu(1)}
 function setIncu(u){if(u===incu)return;incu=u;store.set('incu',u);lastSet.k='';Object.assign(reg.inc,{ok:false,tries:0,at:0});note('incline counts in '+(u===1?'whole percent':'tenths'))}
-function checkInc(k){if(k<1||rawInc<1||Date.now()-incStill<2500)return;const q=k/rawInc;if(Math.abs(q-.1)<.02)setIncu(.1);else if(Math.abs(q-1)<.15)setIncu(1)}
+function checkInc(k){if(known||k<1||rawInc<1||Date.now()-incStill<2500)return;const q=k/rawInc;if(Math.abs(q-.1)<.02)setIncu(.1);else if(Math.abs(q-1)<.15)setIncu(1)}
 // no readable status: compare what was asked with what the belt settles on
 let settled={k:0,n:0};
 function learn(k,i){if(i!=null)incSeen=i;settled=Math.abs(k-settled.k)<.05?{k,n:settled.n+1}:{k,n:0};if(!lastSet.v||settled.n<4||Date.now()-lastSet.at<4000||k<.8)return;
  const q=k/lastSet.v,u=Math.abs(q-.1)<.008?.1:Math.abs(q-MPH)<.012?MPH:0;if(u&&u!==unit){unit=u;store.set('unit',u);store.set('unitok',1);lastSet={k:'',at:0};Object.assign(reg.spd,{ok:false,tries:0,at:0,seen:0});note('worked out from the belt: it counts in '+(u===.1?'km/h':'mph'))}
  if(i>=1&&lastSet.i){const w=i/lastSet.i;if(Math.abs(w-1)<.1)setIncu(1);else if(Math.abs(w-.1)<.01)setIncu(.1)}}
 // the UREVO status counts in tenths of a mile or of a kilometre; the standard channel says which
-function checkUnit(k){if(raw<8||k<.5||Date.now()-full>1200)return;const r=k/raw,u=Math.abs(r-.1)<.012?.1:Math.abs(r-MPH)<.015?MPH:0;if(!u){unitVote=0;return}if(u===unit){unitVote=Math.min(0,unitVote)-1;if(unitVote<-4&&!store.get('unitok',0))store.set('unitok',1);return}if(unitVote<0)unitVote=0;if(++unitVote>2){unitVote=0;unit=u;store.set('unitok',1);store.set('unit',u);lastSet.k='';spd=raw*unit;Object.assign(reg.spd,{ok:false,tries:0,at:0});note('treadmill counts in '+(u===.1?'km/h':'mph'))}}
+function checkUnit(k){if(known||raw<8||k<.5||Date.now()-full>1200)return;const r=k/raw,u=Math.abs(r-.1)<.012?.1:Math.abs(r-MPH)<.015?MPH:0;if(!u){unitVote=0;return}if(u===unit){unitVote=Math.min(0,unitVote)-1;if(unitVote<-4&&!store.get('unitok',0))store.set('unitok',1);return}if(unitVote<0)unitVote=0;if(++unitVote>2){unitVote=0;unit=u;store.set('unitok',1);store.set('unit',u);lastSet.k='';spd=raw*unit;Object.assign(reg.spd,{ok:false,tries:0,at:0});note('treadmill counts in '+(u===.1?'km/h':'mph'))}}
 function heard(c,b){if(c==='2acd'){const v=new DataView(new Uint8Array(b).buffer),f=v.getUint16(0,true);let o=2,k=null;if(!(f&1)&&b.length>=4){k=v.getUint16(o,true)/100;o+=2}if(f&2)o+=2;if(f&4)o+=3;
    if(drv===urevo){if(f&8&&b.length>=o+2)checkInc(v.getInt16(o,true)/10);if(k!=null){checkUnit(k);if(Date.now()-full>4000){spd=k;learn(k,f&8&&b.length>=o+2?v.getInt16(o,true)/10:null)}}}else{if(k!=null)spd=k;if(f&8&&b.length>=o+2)incSeen=v.getInt16(o,true)/10}return}
- if(!(c==='fff1'&&b.length>=25))note(`${c} < ${hex(b)}`);if(c==='fff1')urevo.heard(b);
+ if(!(c==='fff1'&&b[1]===0x51))note(`${c} < ${hex(b)}`);if(c==='fff1')urevo.heard(b);
  waits=waits.filter(w=>{if(!w.test(c,b))return true;w.ok(b);return false})}
 setInterval(()=>{if(cp&&drv===urevo&&belt&&!sim&&spd>.3&&Date.now()-seen>2500)tx('fff2',frame(0x51))},2500);
 
@@ -149,8 +157,12 @@ function regulate(){const now=Date.now();for(const k of['spd','inc']){const r=re
   if(now-Math.max(r.at,r.seen||0)<(k==='spd'?3500:9000))continue;
   if(r.tries<(k==='spd'?7:4)){push(k);continue}
   note(`${k} not accepted, wanted ${r.t}, belt at ${cur}`);take();toast(`The treadmill stays at ${k==='spd'?r.t.toFixed(1)+' km/h':r.t+'% incline'}. Following it.`)}}
-function beltStop(code){gen++;queue=Promise.resolve();belt=false;if(!sim&&cp)drv.stop(code)}
-const gone=()=>{if(!cp)return;const v=spd;cp=null;spd=0;gen++;note('disconnected');if(S&&!sim){S.lost=Date.now();S.lostMoving=belt&&v>.3;belt=false;S.paused=true;live()}status('Disconnected. Use the remote to control the belt.');toast(S?'Connection lost. Use the remote to stop. Reconnecting…':'Treadmill disconnected');dot();autoSoon(800)};
+// a belt that is still slowing down after Pause must stand still before it can start again
+let starting=false;
+async function startBelt(){const g=gen;starting=true;for(let i=0;i<12&&spd>.3;i++){const v=spd;await wait(1100);if(g!==gen)return;if(spd>=v-.05)break}
+ if(g===gen&&belt&&cp&&spd<=.3)await drv.start();if(g===gen)starting=false}
+function beltStop(code){gen++;starting=false;queue=Promise.resolve();belt=false;if(!sim&&cp)drv.stop(code)}
+const gone=()=>{if(!cp)return;const v=spd;cp=null;spd=0;gen++;starting=false;note('disconnected');if(S&&!sim){S.lost=Date.now();S.lostMoving=belt&&v>.3;belt=false;S.paused=true;live()}status('Disconnected. Use the remote to control the belt.');toast(S?'Connection lost. Use the remote to stop. Reconnecting…':'Treadmill disconnected');dot();autoSoon(800)};
 const dot=()=>{const on=cp&&!auto.busy;$('dot').style.background=on?'var(--time)':'var(--mute)';$('connect').textContent=on?'Connected':'Connect';$('connect').disabled=!!on;drawQuick();drawChip()};
 
 /* connecting, with a window that always says what is going on */
@@ -190,7 +202,7 @@ async function searchWeb(all){openBusy=false;const app=['Get the Android app',()
   openBusy=true;btShow('Connecting to '+(dev.name||'the treadmill')+'…',{busy:true});const link=await linkWeb(dev);if(!joining)return dev.gatt.disconnect();await settle(link)}
  catch(e){cp=null;if(!joining)return;const off=/disabled/i.test(e.message);btFail(e.name==='NotFoundError'?(off?'Bluetooth is off, or blocked for websites.':'No treadmill was picked.'):off?'This browser blocks Bluetooth for websites. Use the Android app, or Chrome.':`Couldn't connect: ${e.message}`,[['Try again',()=>searchWeb()],['Show every device',()=>searchWeb(true)],app])}}
 // connected: work out which language this treadmill speaks
-async function settle(link,quiet){cp=link;gen++;queue=Promise.resolve();spd=0;incSeen=null;raw=full=seen=0;
+async function settle(link,quiet){cp=link;gen++;queue=Promise.resolve();spd=0;incSeen=null;raw=full=seen=0;known=false;state=cd=0;
  if(link.has('2ad4'))try{const g=await link.read('2ad4');if(g.length>=4)range={min:Math.max(.5,(g[0]+g[1]*256)/100),max:(g[2]+g[3]*256)/100||12.2}}catch{}else range={min:1,max:12};
  drv=link.has('fff1')&&link.has('fff2')?urevo:ftms;btShow('Saying hello to the treadmill…',{busy:true});
  if(drv===urevo&&!await urevo.hello()){note('no answer in UREVO language');drv=link.has('2ad9')?ftms:null}else if(drv===ftms&&!link.has('2ad9'))drv=null;
@@ -231,7 +243,7 @@ async function begin(what,preview){ // what: {q:quick walk}|{w:workout,s:steps}|
  spd=sim?0:spd;reg.spd.t=clamp(segs?segs[0].v:a?.speed||q?.v||3.5,range.min,cap());reg.inc.t=segs?segs[0].h:a?.inc||q?.h||0;reg.spd.ok=reg.inc.ok=false;reg.spd.tries=reg.inc.tries=0;
  document.body.classList.add('live-on');document.body.classList.remove('vid');document.body.classList.toggle('draw',S.draw);if(q?.zone&&!fresh())toast('No heart rate yet, so your incline stays as set.');$('calmart').innerHTML=a?scene(a.id):'';setVideo(!novid());if(ready&&!novid()&&!S.draw){player.loadVideoById(cur.id,12);player.playVideo()}wake();walkOn();live();countdown()}
 function countdown(){let n=3;$('num').textContent=n;$('count').hidden=false;clearInterval(timer);timer=setInterval(()=>{if(--n)return $('num').textContent=n;clearInterval(timer);$('count').hidden=true;go()},1000)}
-function go(){if(!S)return;stopUntil=0;if(!sim&&(!cp||auto.busy)){toast('Not connected yet.');S.paused=true;return live()}S.paused=false;S.moved=false;S.zero=false;belt=true;last=Date.now();for(const r of Object.values(reg)){r.ok=false;r.tries=0;r.seen=0;r.at=Date.now()}if(!sim)drv.start();play();live()}
+function go(){if(!S)return;stopUntil=0;if(!sim&&(!cp||auto.busy)){toast('Not connected yet.');S.paused=true;return live()}S.paused=false;S.moved=false;S.zero=false;belt=true;last=Date.now();for(const r of Object.values(reg)){r.ok=false;r.tries=0;r.seen=0;r.at=Date.now()}if(!sim)startBelt();play();live()}
 function pause(){if(!S)return;if(S.paused){if(!sim&&!cp)return toast('Still reconnecting. Use the remote if you need to stop.');return countdown()}beltStop(2);S.paused=true;S.zero=false;if(ready)player.pauseVideo();live()}
 function stopNow(){clearInterval(timer);$('count').hidden=true;beltStop(1);stopUntil=Date.now()+(S?.lost?60000:12000);if(S?.lost)toast('Stop the belt with the remote.');finish()}
 function applySeg(i){const x=S.segs[i];S.seg=i;S.rv=x.v;S.rh=x.h;S.rat=Date.now();setSpeed(x.v+S.adj,1);setIncline(x.h,1);if(i||S.secs>3)navigator.vibrate?.(120);say(`${x.n}. ${x.m<1?x.m*60+' seconds':x.m+(x.m===1?' minute':' minutes')} at ${reg.spd.t}. ${x.say||''}`)}
@@ -249,7 +261,7 @@ function modeInfo(){ // title, sub, clock, progress, trail options
  const k=Math.floor(S.km);return{title:'Free walk',sub:`${Math.max(1,Math.round((k+1-S.km)*1000))} m to kilometre ${k+1}`,clock:'',p:S.km-k,hs:[[1,1],[1,3],[1,2],[1,4],[1,2],[1,3],[1,1]],o,done:false}}
 const askUnit=()=>S&&!sim&&!S.paused&&!S.lost&&drv===urevo&&!store.get('unitok',0)&&S.secs>12&&raw>=8&&reg.spd.ok;
 function live(){if(!S||document.hidden)return;const m=modeInfo();
- document.body.classList.toggle('segs',!!S.segs||m.left!=null);$('ltitle').textContent=S.lost?'Reconnecting…':S.paused?'Paused':belt&&!S.moved?'Belt is starting…':m.title;$('lsub').textContent=S.lost?'Use the remote if you need to stop':S.paused?'Your walk is waiting':belt&&!S.moved?'Everything counts from when it moves':S.segs&&!S.ready?'Getting up to speed, then this step begins':S.vote?`Chat votes: ${HILLS.map(([n],i)=>n+' '+tally(S.vote)[i]).join(', ')}`:m.sub;$('lclock').textContent=m.clock;trail($('ltrail'),m.hs,m.p,m.o);
+ document.body.classList.toggle('segs',!!S.segs||m.left!=null);$('ltitle').textContent=S.lost?'Reconnecting…':S.paused?'Paused':belt&&!S.moved?(cd?`Belt starts in ${cd}`:'Belt is starting…'):m.title;$('lsub').textContent=S.lost?'Use the remote if you need to stop':S.paused?'Your walk is waiting':belt&&!S.moved?'Everything counts from when it moves':S.segs&&!S.ready?'Getting up to speed, then this step begins':S.vote?`Chat votes: ${HILLS.map(([n],i)=>n+' '+tally(S.vote)[i]).join(', ')}`:m.sub;$('lclock').textContent=m.clock;trail($('ltrail'),m.hs,m.p,m.o);
  if(novid()){const c=S.segs||m.left!=null;$('calmnum').textContent=c?m.clock:clock(S.secs);$('calmsub').textContent=S.segs?'left in this step':c?'to go':'walking'}$('mtime').textContent=clock(S.secs);$('mkm').textContent=S.km.toFixed(2);$('mup').textContent=Math.round(S.up);$('mhrb').hidden=!hr.on;$('mhr').textContent=fresh()?hr.bpm:'--';$('lmet').classList.toggle('four',hr.on);
  $('dspd').textContent=reg.spd.t.toFixed(1);$('dspdt').textContent=belt&&Math.abs(spd-reg.spd.t)>.16?`belt ${spd.toFixed(1)}`:'km/h';$('dinc').textContent=reg.inc.t;$('dinct').textContent=belt&&!sim&&incSeen!=null&&Math.abs(incSeen-reg.inc.t)>=.6?`belt ${Math.round(incSeen)}%`:'% incline';$('askunit').hidden=!askUnit();if(askUnit()){$('ua').textContent=(raw*.1).toFixed(1);$('ub').textContent=(raw*MPH).toFixed(1)}$('pause').textContent=S.paused?'Resume':'Pause'}
 setInterval(tick,1000);
@@ -258,6 +270,7 @@ function tick(){const now=Date.now();if(now-last<450)return;const dt=Math.min(30
  if(!S)return;
  if(sim)spd=belt?(Math.abs(spd-reg.spd.t)<.4?reg.spd.t:spd+Math.sign(reg.spd.t-spd)*.4):0;
  if(!belt){if(S.paused&&!sim){if(spd<.1)S.zero=true;else if(S.zero&&$('count').hidden){belt=true;S.paused=false;S.moved=true;play()}}return live()}
+ if(starting&&!sim)return live();
  if(spd<.1){if(S.moved){S.still=(S.still||0)+dt;if(S.still>3){belt=false;S.paused=true;S.zero=true;S.still=0;if(ready)player.pauseVideo()}}return live()}
  S.still=0;if(!S.moved){S.moved=true;for(const k of['spd','inc']){Object.assign(reg[k],{ok:false,tries:0,seen:0,prev:null});push(k)}}
  if(!S.ready&&((reg.spd.ok&&reg.inc.ok)||S.secs>25))S.ready=true;
@@ -431,7 +444,7 @@ async function autoFound(m){if(m.id!==auto.id)return;auto.id=null;try{await sett
 async function afterLost(){await wait(2600);if(!S?.lost||!cp)return;const gap=(Date.now()-S.lost)/1000,was=S.lostMoving;S.lost=0;
  if(spd>.3){belt=true;S.paused=false;S.moved=true;S.still=0;if(was&&gap<180){S.secs+=gap;S.t+=gap;S.km+=spd*gap/3600}last=Date.now();if(Math.abs(spd-reg.spd.t)>.2)reg.spd.t=Math.round(spd*10)/10;for(const r of Object.values(reg))Object.assign(r,{ok:true,tries:0,at:Date.now()});play();toast('Reconnected. Your walk carries on.');say('Reconnected')}
  else{S.zero=true;toast('Reconnected. The belt has stopped. Press Resume when you are ready.')}walkOn();live()}
-function drop(){if(!cp)return;cp=null;spd=0;gen++;if(bg())ask('close').catch(()=>{});else webDev?.gatt.disconnect();status('Not connected');dot()}
+function drop(){if(!cp)return;starting=false;cp=null;spd=0;gen++;if(bg())ask('close').catch(()=>{});else webDev?.gatt.disconnect();status('Not connected');dot()}
 document.addEventListener('visibilitychange',()=>{clearTimeout(idleT);if(document.hidden){if(S){if(ready)player.pauseVideo()}else if(bg())idleT=setTimeout(()=>{if(document.hidden&&!S)drop()},120000)}else{auto.tries=0;if(S&&!S.paused)play();autoSoon(300);if(S)live()}});
 const chipState=()=>S?.lost||auto.busy?['Connecting','var(--steps)']:cp?[spd>.3?spd.toFixed(1)+' km/h':'Connected','var(--time)']:['Not connected','var(--mute)'];
 function drawChip(){const[t,c]=chipState();if($('chipt').textContent!==t)$('chipt').textContent=t;$('chipd').style.background=c;$('chipd').classList.toggle('pulse',t==='Connecting');$('chiph').hidden=!fresh();if(fresh())$('chiph').textContent=hr.bpm;
