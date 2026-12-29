@@ -14,7 +14,7 @@ if(native)native.onmessage=e=>{const m=JSON.parse(e.data);
  if(m.ev==='tick')return tick();if(m.ev==='stop')return S&&stopNow();if(m.ev==='pause')return S&&!S.paused&&pause();
  if(m.ev==='heard')return heard(m.char,m.bytes);if(m.ev==='found')return foundDev(m);if(m.ev==='scanEnd')return scanEnd(m);if(m.ev==='reply')return heard('2ad9',m.bytes);if(m.ev==='gone')return gone();
  const c=calls[m.id];if(!c)return;delete calls[m.id];m.error?c[1](Error(m.error)):c[0](m.value||{})};
-let toastT;const toast=t=>{$('toast').textContent=t;$('toast').classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('on'),3200)};
+let toastT;const toast=t=>{const e=$('toast');e.textContent=t;try{if(e.matches(':popover-open'))e.hidePopover();e.showPopover()}catch{}$('toast').classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('on'),3200)};
 const say=t=>{if(!$('voice').checked||S?.draw)return;if(native)return void ask('say',{text:t}).catch(()=>{});if(window.speechSynthesis)speechSynthesis.speak(new SpeechSynthesisUtterance(t))};
 const copyText=t=>native?ask('copy',{text:t}):navigator.clipboard.writeText(t);
 let lastStatus='';const status=t=>{$('status').textContent=t;lastStatus=/^Connected/.test(t)?'':t;$$('.qstat').forEach(e=>e.textContent=lastStatus)};
@@ -173,9 +173,10 @@ const dot=()=>{const on=cp&&!auto.busy;$('dot').style.background=on?'var(--time)
 
 /* connecting, with a window that always says what is going on */
 const LISTEN=['2acd','2ad9','fff1','fee1'],APK='https://github.com/cartoonchaser/treadmill-app/releases/latest/download/Trailpad.apk';
-let joining=null,near=[],openBusy=false;
+let joining=null,near=[],openBusy=false,slowT=0;
+const takeAct=()=>cloudAsk?[['Take over from another phone',takeOver]]:[];
 function connect(){if(cp&&!auto.busy)return Promise.resolve(true);if(joining)return joining.p;auto.off=false;auto.tries=0;let ok;const p=new Promise(r=>ok=r);joining={p,ok};near=[];openBusy=false;$('btdlg').showModal();if(auto.busy)btShow('Connecting to your treadmill…',{busy:true});else native?searchApp():searchWeb();return p}
-function joined(v){const j=joining;joining=null;if($('btdlg').open)$('btdlg').close();j?.ok(v)}
+function joined(v){const j=joining;joining=null;myAsk=null;clearTimeout(askT);clearTimeout(slowT);if($('btdlg').open)$('btdlg').close();j?.ok(v)}
 $('btdlg').addEventListener('close',()=>{if(!joining)return;if(native&&appVer>1){ask('scanStop').catch(()=>{});if(openBusy)ask('close').catch(()=>{})}status('Not connected');joined(false)});
 function btShow(text,o={}){status(text);$('btstat').textContent=text;$('btspin').hidden=!o.busy;$('bttips').hidden=!o.tips;
  $('btlist').innerHTML=near.length&&!openBusy?near.map((d,i)=>`<button class="li" data-dev="${i}"><div class="grow"><h3>${esc(d.name||'Unnamed device')}</h3><p class="mute sm">${d.good?'Looks like your treadmill':'Other device'}</p></div><span class="pill ${d.good?'pri':''}" style="display:grid;place-items:center">Connect</span></button>`).join(''):'';
@@ -184,15 +185,15 @@ function btShow(text,o={}){status(text);$('btstat').textContent=text;$('btspin')
 const btFail=(text,acts)=>{openBusy=false;note('connect: '+text);btShow(text,{tips:true,acts})};
 async function searchApp(){near=[];openBusy=false;
  if(appVer<2)return btShow('This needs the newest Trailpad app. The installed one has the old Bluetooth code.',{acts:[['Get the new app',()=>location.href=APK],['Try anyway',oldApp]]});
- btShow('Searching for your treadmill…',{busy:true});
+ btShow('Searching for your treadmill…',{busy:true});clearTimeout(slowT);slowT=setTimeout(()=>{if(joining&&!openBusy&&!near.some(d=>d.good)&&!auto.busy)btShow('Still searching. If another phone is connected, the treadmill stays hidden.',{busy:true,acts:takeAct()})},5000);
  try{await ask('scan')}catch(e){if(!joining)return;if(e.message==='NO_PERMISSION')return btFail('Trailpad is not allowed to use Bluetooth. Allow Nearby devices in its settings, then come back.',[['Open settings',()=>ask('appSettings')],['Try again',searchApp]]);btFail(e.message+'.',[['Try again',searchApp]])}}
 function foundDev(m){if(auto.busy)return autoFound(m);if(!joining||openBusy)return;const good=/^(URTM|UREVO|SYWP)/i.test(m.name)||m.services.includes('1826');if(!good&&!m.name)return;
  const d={id:m.id,name:m.name,good,rssi:m.rssi},i=near.findIndex(x=>x.id===m.id);if(i<0)near.push(d);else near[i]=d;near.sort((a,b)=>b.good-a.good||b.rssi-a.rssi);
- if(/^(URTM|UREVO)/i.test(m.name))return openApp(d);btShow('Searching for your treadmill…',{busy:true})}
-function scanEnd(m){if(auto.busy){if(auto.id){auto.id=null;autoFail()}return}if(!joining||openBusy)return;if(m.error)return btFail(m.error,[['Try again',searchApp]]);btFail(near.some(d=>d.good)?'Pick your treadmill from the list.':near.length?'No treadmill recognised. If one of these is yours, tap it.':'No Bluetooth devices found nearby.',[['Search again',searchApp]])}
+ if(/^(URTM|UREVO)/i.test(m.name))return openApp(d);btShow($('btstat').textContent,{busy:true,acts:$('btacts').children.length?takeAct():[]})}
+function scanEnd(m){if(auto.busy){if(auto.id){auto.id=null;autoFail()}return}if(!joining||openBusy)return;if(m.error)return btFail(m.error,[['Try again',searchApp]]);btFail(near.some(d=>d.good)?'Pick your treadmill from the list.':near.length?'No treadmill recognised. If one of these is yours, tap it.':'No Bluetooth devices found nearby.',[['Search again',searchApp],...takeAct()])}
 async function openApp(d){if(openBusy)return;openBusy=true;btShow(`Connecting to ${d.name||'the treadmill'}…`,{busy:true});
  try{const link=await linkApp(d);if(!joining){ask('close').catch(()=>{});return}await settle(link)}
- catch(e){cp=null;if(!joining)return;ask('close').catch(()=>{});btFail(e.message+'.',[['Search again',searchApp]])}}
+ catch(e){cp=null;if(!joining)return;ask('close').catch(()=>{});btFail(e.message+'.',[['Search again',searchApp],...takeAct()])}}
 async function linkApp(d){const r=await ask('open',{device:d.id,listen:LISTEN}),have=r.chars.map(c=>c.split('/')[1]);note('features: '+r.chars.join(' '));if(r.failed.length)note('could not listen to '+r.failed.join(', '));
  return{id:d.id,name:r.name||d.name,has:c=>have.includes(c),write:(c,b,first)=>ask('write',{char:c,bytes:[...b],first:!!first}),read:async c=>(await ask('read',{char:c})).bytes}}
 async function oldApp(){btShow('Searching for your treadmill…',{busy:true});try{const d=await ask('connect');await settle({name:d.name,has:c=>c==='2ad9',write:(c,b)=>ask('write',{bytes:[...b]}),read:async()=>d.range||[]})}catch(e){btFail(e.message+'.',[['Get the new app',()=>location.href=APK],['Try again',oldApp]])}}
@@ -206,7 +207,7 @@ async function searchWeb(all){openBusy=false;const app=['Get the Android app',()
  btShow('Pick your treadmill in the window from your browser.',{busy:true});
  try{const svc=[0x1826,0xfff0,0xfee0],dev=await navigator.bluetooth.requestDevice(all===true?{acceptAllDevices:true,optionalServices:svc}:{filters:[{namePrefix:'URTM'},{namePrefix:'UREVO'},{services:[0x1826]}],optionalServices:svc});
   openBusy=true;btShow('Connecting to '+(dev.name||'the treadmill')+'…',{busy:true});const link=await linkWeb(dev);if(!joining)return dev.gatt.disconnect();await settle(link)}
- catch(e){cp=null;if(!joining)return;const off=/disabled/i.test(e.message);btFail(e.name==='NotFoundError'?(off?'Bluetooth is off, or blocked for websites.':'No treadmill was picked.'):off?'This browser blocks Bluetooth for websites. Use the Android app, or Chrome.':`Couldn't connect: ${e.message}`,[['Try again',()=>searchWeb()],['Show every device',()=>searchWeb(true)],app])}}
+ catch(e){cp=null;if(!joining)return;const off=/disabled/i.test(e.message);btFail(e.name==='NotFoundError'?(off?'Bluetooth is off, or blocked for websites.':'No treadmill was picked.'):off?'This browser blocks Bluetooth for websites. Use the Android app, or Chrome.':`Couldn't connect: ${e.message}`,[['Try again',()=>searchWeb()],['Show every device',()=>searchWeb(true)],...takeAct(),app])}}
 // connected: work out which language this treadmill speaks
 async function settle(link,quiet){cp=link;gen++;queue=Promise.resolve();spd=0;incSeen=null;raw=full=seen=0;known=false;state=cd=0;
  if(link.has('2ad4'))try{const g=await link.read('2ad4');if(g.length>=4)range={min:Math.max(.5,(g[0]+g[1]*256)/100),max:(g[2]+g[3]*256)/100||12.2}}catch{}else range={min:1,max:12};
@@ -451,10 +452,33 @@ async function afterLost(){await wait(2600);if(!S?.lost||!cp)return;const gap=(D
  if(spd>.3){belt=true;S.paused=false;S.moved=true;S.still=0;if(was&&gap<180){S.secs+=gap;S.t+=gap;S.km+=spd*gap/3600}last=Date.now();if(Math.abs(spd-reg.spd.t)>.2)reg.spd.t=Math.round(spd*10)/10;for(const r of Object.values(reg))Object.assign(r,{ok:true,tries:0,at:Date.now()});play();toast('Reconnected. Your walk carries on.');say('Reconnected')}
  else{S.zero=true;toast('Reconnected. The belt has stopped. Press Resume when you are ready.')}walkOn();live()}
 function drop(){if(!cp)return;starting=false;cp=null;spd=0;gen++;if(bg())ask('close').catch(()=>{});else webDev?.gatt.disconnect();status('Not connected');dot()}
-document.addEventListener('visibilitychange',()=>{clearTimeout(idleT);if(document.hidden){if(S){if(ready)player.pauseVideo()}else if(bg())idleT=setTimeout(()=>{if(document.hidden&&!S)drop()},120000)}else{auto.tries=0;if(S&&!S.paused)play();autoSoon(300);if(S)live()}});
+// the treadmill talks to one phone at a time, so leave it free as soon as this app is out of sight and the belt is still
+function letGo(){if(!document.hidden||S||!cp)return;if(spd>.3){idleT=setTimeout(letGo,2000);return}stopUntil=0;drop()}
+/* taking over from another phone: it is asked through the family or your own account, and lets go */
+const DEVID=store.get('devid','')||(d=>(store.set('devid',d),d))(crypto.randomUUID());
+let myAsk=null,askT=0,theirAsk=null;
+async function takeOver(){if(!cloudAsk||!joining)return;if(myAsk)return;const id=crypto.randomUUID();myAsk={id,at:Date.now(),free:false};if(native&&appVer>1)ask('scanStop').catch(()=>{});openBusy=true;near=[];btShow('Asking the other phone to let go…',{busy:true});note('asked for the treadmill');
+ clearTimeout(askT);askT=setTimeout(()=>{if(myAsk?.id===id){myAsk=null;if(joining){btFail('No other phone answered. It may be closed, offline, not in your family, or on an older Trailpad. The UREVO app has to be closed by hand.',[['Search again',native?searchApp:()=>searchWeb()]])}}},12000);
+ try{await cloudAsk({id,dev:DEVID,at:Date.now()})}catch(e){clearTimeout(askT);myAsk=null;if(joining)btFail("Couldn't reach the other phone: "+e.message,[['Search again',native?searchApp:()=>searchWeb()]])}}
+// an answer to our request
+function tookReply(a){if(!myAsk||a.id!==myAsk.id)return;const n=a.name||'The other phone';note(`${n} answered: ${a.what}`);clearTimeout(askT);
+ if(a.what==='walking'){if(joining)btShow(`${n} is walking right now. They were asked to finish.`,{busy:true});askT=setTimeout(()=>{if(myAsk?.id===a.id){myAsk=null;if(joining)btFail(`${n} did not answer. The treadmill is still in use.`,[['Ask again',takeOver]])}},60000);return}
+ myAsk=null;if(!joining)return;if(a.what==='no')return btFail(`${n} is still walking and wants to finish first.`,[['Ask again',takeOver]]);
+ btShow(`${n} let go. Connecting…`,{busy:true});setTimeout(()=>{if(joining){openBusy=false;native?searchApp():searchWeb()}},1500)}
+// someone else wants it. A walk is never ended without a yes, unless it has stood paused and nobody answers.
+function wanted(a){if(a.dev===DEVID||!cp||sim||Math.abs(Date.now()-a.at)>300000)return;const n=a.name||'Someone';note(n+' wants the treadmill');
+ if(!S&&spd<=.3){giveUp(a,`${n} is using the treadmill now.`);return}
+ theirAsk=a;cloudReply({id:a.id,what:'walking'}).catch(()=>{});$('wantt').textContent=n+' wants the treadmill';if(!$('wantdlg').open)$('wantdlg').showModal();say(n+' wants the treadmill');
+ clearTimeout(wantT);wantT=setTimeout(()=>{if(theirAsk!==a)return;if(!S||(S.paused&&!S.lost&&spd<=.3))handOver();else keepIt()},25000)}
+let wantT=0;
+function giveUp(a,t){auto.off=true;clearTimeout(auto.t);stopUntil=0;drop();cloudReply({id:a.id,what:'free'}).catch(e=>note('reply: '+e.message));toast(t)}
+async function handOver(){const a=theirAsk;if(!a)return;theirAsk=null;clearTimeout(wantT);$('wantdlg').close();if(S)stopNow();for(let i=0;i<20&&spd>.3;i++)await wait(500);if(spd>.3)return cloudReply({id:a.id,what:'no'}).catch(()=>{});await wait(600);giveUp(a,'Handed over. Your walk is saved.')}
+function keepIt(){const a=theirAsk;theirAsk=null;clearTimeout(wantT);if($('wantdlg').open)$('wantdlg').close();if(a)cloudReply({id:a.id,what:'no'}).catch(()=>{})}
+$('wanty').onclick=handOver;$('wantn').onclick=keepIt;$('wantdlg').addEventListener('cancel',e=>{e.preventDefault();keepIt()});
+document.addEventListener('visibilitychange',()=>{clearTimeout(idleT);if(document.hidden){if(S){if(ready)player.pauseVideo()}else idleT=setTimeout(letGo,4000)}else{auto.tries=0;if(S&&!S.paused)play();autoSoon(300);if(S)live()}});
 const chipState=()=>S?.lost||auto.busy?['Connecting','var(--steps)']:cp?[spd>.3?spd.toFixed(1)+' km/h':'Connected','var(--time)']:['Not connected','var(--mute)'];
 function drawChip(){const[t,c]=chipState();if($('chipt').textContent!==t)$('chipt').textContent=t;$('chipd').style.background=c;$('chipd').classList.toggle('pulse',t==='Connecting');$('chiph').hidden=!fresh();if(fresh())$('chiph').textContent=hr.bpm;
- if($('linkdlg').open){$('lks').textContent=cp&&!auto.busy?(spd>.3?`Moving at ${spd.toFixed(1)} km/h`:'Connected. The belt is standing still.'):t==='Connecting'?'Looking for it…':'Not connected';$('lkb').textContent=cp?'Disconnect':'Connect';$('hrs').textContent=hr.on?(fresh()?`${hr.bpm} beats a minute`:'Connected, waiting for a pulse'):hr.busy||'Chest strap, or a watch that shares its heart rate';$('hrb').textContent=hr.on?'Disconnect':'Connect'}}
+ if($('linkdlg').open){$('lks').textContent=cp&&!auto.busy?(spd>.3?`Moving at ${spd.toFixed(1)} km/h`:'Connected. The belt is standing still.'):t==='Connecting'?'Looking for it…':'Not connected';$('lkb').textContent=cp?'Disconnect':'Connect';$('hrs').textContent=hr.on?(fresh()?`${hr.bpm} beats a minute`:(Date.now()-(hr.since||0)>15000?'No pulse yet. Keep the watch app open and the watch snug on your wrist.':'Connected, waiting for a pulse')):hr.busy||'Chest strap, or a watch with a sharing app';$('hrb').textContent=hr.on?'Disconnect':hr.opening?'Wait…':hr.busy?'Cancel':'Connect'}}
 $('chip').onclick=()=>{$('linkdlg').showModal();$('autosw').checked=store.get('auto',true);drawChip()};
 $('autosw').onchange=()=>{store.set('auto',$('autosw').checked);auto.off=false;auto.tries=0;autoSoon(100)};
 $('lkb').onclick=async()=>{if(cp){if(S)return toast('Finish your walk first.');auto.off=true;clearTimeout(auto.t);drop();return drawChip()}auto.off=false;$('linkdlg').close();if(await connect())$('linkdlg').showModal();drawChip()};
@@ -473,16 +497,24 @@ const maxHr=()=>{const a=store.get('age',0);return a?Math.round(208-.7*a):0};
 const ZONES={easy:['Easy',.6,.7],steady:['Steady',.7,.8],hard:['Hard',.8,.88]};
 const zoneText=z=>`${Math.round(maxHr()*ZONES[z][1])} to ${Math.round(maxHr()*ZONES[z][2])}`;
 function heardHr(b){if((b[0]&6)===4)return;const v=b[0]&1?b[1]+b[2]*256:b[1];if(v>25&&v<240){hr.bpm=v;hr.at=Date.now()}}
-function hrList(){$('hrlist').hidden=!hr.near.length||hr.on;$('hrlist').innerHTML=hr.near.map((d,i)=>`<button class="li" data-hr="${i}"><h3 class="grow">${esc(d.name||'Heart rate sensor')}</h3><span class="pill pri" style="display:grid;place-items:center">Connect</span></button>`).join('');$$('[data-hr]').forEach(b=>b.onclick=()=>hrOpen(hr.near[b.dataset.hr]))}
+$('hrget').onclick=()=>{const u='https://play.google.com/store/apps/details?id=lukas.the.coder.heartforbluetooth';native?location.href=u:open(u)};
+const WATCH=/watch|galaxy|wear|sm-?r\d|gear/i;
+function hrList(){$('hrlist').hidden=!hr.near.length||hr.on;$('hrlist').innerHTML=hr.near.map((d,i)=>`<button class="li" data-hr="${i}"><div class="grow"><h3>${esc(d.name||'Heart rate sensor')}</h3>${d.good?'':'<p class="mute sm">Not sharing its heart rate yet</p>'}</div><span class="pill ${d.good?'pri':''}" style="display:grid;place-items:center">Connect</span></button>`).join('');$$('[data-hr]').forEach(b=>b.onclick=()=>hrOpen(hr.near[b.dataset.hr]))}
+function hrHelp(t){hr.help=t;$('hrhelp').hidden=!t;if(t)$('hrwhy').textContent=t}
 async function hrFind(quiet){if(hr.on||hr.busy)return;
- if(native){if(!bg())return toast('Heart rate needs the newest Trailpad app.');hr.near=[];hr.want=quiet?store.get('hrlast',null)?.id:null;if(quiet&&!hr.want)return;hr.busy='Searching…';drawChip();try{await ask('scan',{dev:'hr',quiet:!!quiet,seconds:quiet?8:15})}catch(e){hr.busy='';if(!quiet)toast(e.message==='NO_PERMISSION'?'Allow Nearby devices for Trailpad in your phone settings.':e.message)}return drawChip()}
+ if(native){if(!bg())return toast('Heart rate needs the newest Trailpad app.');hrHelp('');hr.near=[];hrList();hr.want=quiet?store.get('hrlast',null)?.id:null;if(quiet&&!hr.want)return;hr.busy='Searching…';drawChip();try{await ask('scan',{dev:'hr',quiet:!!quiet,seconds:quiet?8:15})}catch(e){hr.busy='';if(!quiet)toast(e.message==='NO_PERMISSION'?'Allow Nearby devices for Trailpad in your phone settings.':e.message)}return drawChip()}
  if(quiet)return;if(!navigator.bluetooth)return toast("This browser can't use Bluetooth.");
  try{const d=await navigator.bluetooth.requestDevice({filters:[{services:[0x180d]}]});hr.busy='Connecting…';drawChip();const c=await(await(await d.gatt.connect()).getPrimaryService(0x180d)).getCharacteristic(0x2a37);c.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;heardHr([...new Uint8Array(v.buffer,v.byteOffset,v.byteLength)])});await c.startNotifications();d.addEventListener('gattserverdisconnected',hrGone);hr.web=d;hr.on=true}catch(e){if(e.name!=='NotFoundError')toast("Couldn't connect: "+e.message)}hr.busy='';drawChip();drawQuick()}
-function hrFound(m){if(hr.on||hr.opening||!m.services.includes('180d'))return;if(hr.want){if(m.id===hr.want)hrOpen(m);return}const i=hr.near.findIndex(x=>x.id===m.id);if(i<0)hr.near.push(m);else hr.near[i]=m;hrList()}
-function hrEnd(){if(hr.opening)return;hr.busy='';if(!hr.want&&!hr.near.length&&!hr.on)toast('No heart rate sensor found. Wear the strap, or turn on heart rate sharing on the watch.');drawChip()}
-async function hrOpen(d){hr.opening=true;hr.busy='Connecting…';drawChip();try{const r=await ask('open',{dev:'hr',device:d.id,listen:['2a37']});if(!r.chars.some(c=>c.endsWith('/2a37')))throw Error('No heart rate found on it');hr.on=true;hr.near=[];store.set('hrlast',{id:d.id,name:r.name||d.name})}catch(e){ask('close',{dev:'hr'}).catch(()=>{});if(!hr.want)toast(e.message)}hr.opening=false;hr.busy='';hrList();drawChip();drawQuick()}
+function hrFound(m){if(hr.on||hr.opening)return;const good=m.services.includes('180d');
+ if(hr.want){if(m.id===hr.want||(good&&m.name&&m.name===store.get('hrlast',null)?.name))hrOpen(m);return} // watches change their address, so the name counts too
+ if(!good&&!WATCH.test(m.name))return;const d={...m,good},i=hr.near.findIndex(x=>x.id===m.id);if(i<0)hr.near.push(d);else hr.near[i]={...d,good:good||hr.near[i].good};hr.near.sort((a,b)=>b.good-a.good);hrList()}
+function hrEnd(){if(hr.opening)return;hr.busy='';if(!hr.want&&!hr.on&&!hr.near.some(d=>d.good))hrHelp('Nothing nearby is sharing a heart rate.');drawChip()}
+async function hrOpen(d){if(hr.opening)return;hr.opening=true;hr.busy='Connecting…';hrHelp('');drawChip();try{let r;
+  for(let i=0;;i++){r=await ask('open',{dev:'hr',device:d.id,listen:['2a37']});if(!r.chars.some(c=>c.endsWith('/2a37')))throw Error((d.name||'It')+' connected, but it is not sharing a heart rate.');if(!r.failed.length)break;note('heart rate: '+r.failed.join(', '));if(i===2)throw Error('It connected, but would not send its heart rate. Accept the pairing request on the watch and try again.');hr.busy='Accept pairing if asked…';drawChip();await wait(5000)}
+  hr.on=true;hr.since=Date.now();hr.near=[];store.set('hrlast',{id:d.id,name:r.name||d.name})}
+ catch(e){note('heart rate: '+e.message);ask('close',{dev:'hr'}).catch(()=>{});if(!hr.want)hrHelp(/refused|long|Bluetooth/.test(e.message)?`Couldn't connect to ${d.name||'it'}. Keep it awake and close to this phone.`:e.message)}hr.opening=false;hr.busy='';hrList();drawChip();drawQuick()}
 function hrGone(){const was=hr.on;hr.on=false;if(was&&S){toast('Heart rate lost. Trying again.');setTimeout(()=>hrFind(true),2000)}drawChip();drawQuick()}
-$('hrb').onclick=()=>{if(!hr.on)return hrFind();hr.on=false;if(native)ask('close',{dev:'hr'}).catch(()=>{});else hr.web?.gatt.disconnect();store.set('hrlast',null);drawChip();drawQuick()};
+$('hrb').onclick=()=>{if(hr.busy&&!hr.opening){ask('scanStop',{dev:'hr'}).catch(()=>{});hr.busy='';return drawChip()}if(!hr.on)return hrFind();hr.on=false;if(native)ask('close',{dev:'hr'}).catch(()=>{});else hr.web?.gatt.disconnect();store.set('hrlast',null);drawChip();drawQuick()};
 // holds a zone with the hill, never by speeding up. Too high always wins.
 function zoneTick(now){const z=S.what.q?.zone;if(!z||!maxHr()||!fresh())return;const[,lo,hi]=ZONES[z],m=maxHr();S.hq=[...(S.hq||[]).slice(-14),hr.bpm];const a=sum(S.hq,x=>x)/S.hq.length;
  if(a>m*.92&&now-(S.zh||0)>45000){S.zh=S.zat=now;setIncline(0);if(reg.spd.t>3)setSpeed(3);const t='Your heart rate is very high. Easing right off.';toast(t);return say(t)}
@@ -578,5 +610,5 @@ const VER=+(document.querySelector('script[src*="app.js"]').src.match(/v=(\d+)/)
 async function update(asked){if(S||joining||document.querySelector('dialog[open]:not(#settings)')||(!asked&&Date.now()-updAt<60000))return;updAt=Date.now();
  try{const t=await(await fetch('index.html?t='+Date.now(),{cache:'no-store'})).text(),v=+(t.match(/app\.js\?v=(\d+)/)?.[1]||0);if(v>VER&&!S&&!joining&&!new URLSearchParams(location.search).has('v'+v)){if(cp)drop();return location.replace('./?v'+v)}if(asked)toast('You have the newest version')}catch{if(asked)toast("Couldn't check. Is the internet on?")}}
 $('upd').onclick=()=>update(true);document.addEventListener('visibilitychange',()=>{if(!document.hidden)update()});
-var cloud=null,cloudLive=null,drawBoard=()=>{};let boardBy='wx';$$('[data-b]').forEach(b=>b.onclick=()=>{boardBy=b.dataset.b;$$('[data-b]').forEach(x=>x.classList.toggle('on',x===b));drawBoard()}); // set by sync.js
+var cloud=null,cloudLive=null,cloudAsk=null,cloudReply=async()=>{},drawBoard=()=>{};let boardBy='wx';$$('[data-b]').forEach(b=>b.onclick=()=>{boardBy=b.dataset.b;$$('[data-b]').forEach(x=>x.classList.toggle('on',x===b));drawBoard()}); // set by sync.js
 setTimeout(update,1200);rescue();setVideo(!novid());dot();showTab('home');drawHealth();const showVer=()=>$('ver').textContent=`Trailpad ${VER}, ${native?'Android app '+(appVer||'?')+(appVer<NEWEST?' (update needed)':''):'website'}`;showVer();if(native)ask('hello').then(v=>{appVer=v.version||1;showVer();healthCheck();autoSoon(400)},()=>{});

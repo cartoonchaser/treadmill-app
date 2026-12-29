@@ -14,19 +14,25 @@ async function start(){
   async function push(){
     if(!ready)return;
     const data={};KEYS.forEach(k=>data[k]=store.get(k,null));
-    await F.setDoc(me(),{data:JSON.stringify(data),family:family||null});
+    await F.setDoc(me(),{data:JSON.stringify(data),family:family||null},{merge:true});
     if(!family)return;
     const log=data.log||[],today=log.filter(w=>dayKey(w.t)===dayKey(Date.now())),week=log.filter(w=>w.t>=monday()),L=xpNow();
-    await F.setDoc(member(family),{name:user.displayName||'Walker',day:dayKey(Date.now()),km:km(today),min:mn(today),weekStart:dayKey(monday()),week:km(week),wx:week.reduce((t,w)=>t+wxp(w),0),lv:L.n,lp:L.into/L.need,last:today[0]?.n||''});
+    await F.setDoc(member(family),{name:user.displayName||'Walker',day:dayKey(Date.now()),km:km(today),min:mn(today),weekStart:dayKey(monday()),week:km(week),wx:week.reduce((t,w)=>t+wxp(w),0),lv:L.n,lp:L.into/L.need,last:today[0]?.n||''},{merge:true});
   }
   const save=store.set;
   store.set=(k,v)=>{save(k,v);if(KEYS.includes(k)){clearTimeout(later);later=setTimeout(run(push),1200)}};
   cloud=run(push);
 
+  const heard=new Set();let wired=0;
+  // the first look only marks old requests as seen
+  function calls(d,first){for(const[k,f]of[['ask',wanted],['reply',tookReply]]){const a=d[k];if(!a?.id)continue;const id=k+a.id+(a.what||'');if(heard.has(id))continue;heard.add(id);if(!first)f({...a,name:d.name||a.name||''})}}
+  const tell=async o=>{const v={...o,name:user.displayName||''};await Promise.all([F.setDoc(me(),v,{merge:true}),family&&F.setDoc(member(family),v,{merge:true})])};
+  function wire(){if(wired)return;wired=1;let first=true;F.onSnapshot(me(),s=>{if(s.exists())calls(s.data(),first);first=false},()=>{});cloudAsk=a=>tell({ask:a});cloudReply=a=>tell({reply:{...a,at:Date.now()}})}
   function watch(){
-    unsub?.();$('invite').hidden=!family;
+    let first=true;unsub?.();$('invite').hidden=!family;
     if(!family){drawBoard=()=>{};$('board').innerHTML='<div class="li mute">Start a family, or join one with a code.</div>';return}
     unsub=F.onSnapshot(F.collection(db,'families',family,'members'),snap=>{
+      snap.docs.forEach(d=>calls(d.data(),first));first=false;
       const now=dayKey(monday());
       drawBoard=()=>{const k=boardBy,score=m=>k==='lv'?m.lv+m.lp:m[k],show=m=>k==='w'?m.w.toFixed(1)+' km':k==='wx'?Math.round(m.wx)+' XP':'Level '+m.lv;
         const list=snap.docs.map(d=>({id:d.id,...d.data()})).map(m=>({...m,w:m.weekStart===now?+m.week||0:0,wx:m.weekStart===now?+m.wx||0:0,lv:+m.lv||1,lp:+m.lp||0})).sort((a,b)=>score(b)-score(a)),top=Math.max(.01,score(list[0]||{lv:1,lp:0,w:0,wx:0}));
@@ -59,7 +65,7 @@ async function start(){
     const pl=store.get('plan',null);if(c.plan&&(!pl||c.plan.u>(pl.u||0)))save('plan',c.plan);
     const mine=store.get('game',null);if(c.game&&(!mine||(c.game.u||0)>(mine.u||0)))save('game',c.game);
     cloudLive=(code,p)=>F.setDoc(F.doc(db,'live',code),{...p,uid:u.uid,at:F.serverTimestamp()});
-    ready=true;await push();watch();refresh();msg(`Synced as ${u.displayName||u.email}`);
+    ready=true;await push();watch();wire();refresh();msg(`Synced as ${u.displayName||u.email}`);
   }
   A.onAuthStateChanged(auth,run(async u=>{if(!u)return msg('');if(user?.uid!==u.uid)await signedIn(u)}));
 }
