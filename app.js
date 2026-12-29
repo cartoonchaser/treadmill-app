@@ -81,7 +81,7 @@ function trail(el,hs,p,o={}){
  el.innerHTML=s+'</svg>'}
 
 /* ---------- treadmill ---------- */
-let cp=null,drv=null,range={min:1,max:12.2},spd=0,belt=false,sim=false,gen=0,queue=Promise.resolve(),incSeen=null,appVer=0;
+let resetting=false,cp=null,drv=null,range={min:1,max:12.2},spd=0,belt=false,sim=false,gen=0,queue=Promise.resolve(),incSeen=null,appVer=0;
 const reg={spd:{t:3,ok:true,tries:0,at:0,prev:0},inc:{t:0,ok:true,tries:0,at:0,prev:0}},bt=[];
 const note=t=>{bt.push(new Date().toTimeString().slice(0,8)+'  '+t);if(bt.length>300)bt.shift();$('btlog').textContent=bt.slice(-60).join('\n')};
 const cap=()=>Math.min(store.get('cap',6.4),range.max),wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -108,10 +108,16 @@ const urevo={n:'UREVO',
   const top=await talk('fff2',frame(0x50,2),(c,b)=>c==='fff1'&&b[1]===0x50&&b[2]===2);if(top?.length>=7)await limits(top[3],top[4]);
   if(cp?.has('fee2'))await talk('fee2',[0x5a,0xa5,1,3,0,1,0x10,0,0,0xcc,0x76],(c,b)=>c==='fee1'&&b[0]===0x5a);return true},
  async start(){const g=gen,on=()=>g===gen&&belt&&cp,GO=frame(0x53,1,0,0,0,0,0,0,0,0);if(spd>.3)return;
-  await this.hello();if(!on())return;const yes=(c,b)=>c==='fff1'&&(b[1]===0x53&&b[2]===1||b[1]===0x51&&(b[2]===2||b[2]===3));
-  if(await talk('fff2',GO,yes,1200)||!on())return; // most models start right here
-  tx('fff2',frame(0x40,2));await wait(600);if(!on())return;if(await talk('fff2',GO,yes,4000)||!on()||spd>.3)return;
-  note('start was not confirmed');if(cp.has('2ad9')){note('trying the standard way');drv=ftms;ftms.start();walkOn()}else toast('The treadmill did not confirm the start. Try its remote.')},
+  if(!await this.settled(on))return;await this.hello();if(!on()||!await this.settled(on))return;
+  const yes=(c,b)=>c==='fff1'&&(b[1]===0x53&&b[2]===1||b[1]===0x51&&(b[2]===2||b[2]===3));
+  for(let i=0;i<3;i++){if(await talk('fff2',GO,yes,2000)||!on()||spd>.3)return; // most models start right here
+   tx('fff2',frame(0x40,2));await wait(600);if(!on())return;if(await talk('fff2',GO,yes,2500)||!on()||spd>.3)return;
+   note(`start was not confirmed, state ${state}`);if(!known&&cp.has('2ad9')){note('trying the standard way');drv=ftms;ftms.start();walkOn();return}
+   if(state){tx('fff2',frame(0x53,3));await wait(1500);if(!on())return}if(!await this.settled(on))return}
+  if(!on())return;belt=false;if(S){S.paused=true;S.zero=true}toast('The treadmill did not start. Press Resume to try again.');live()},
+ // after a stop it needs about 15 seconds to close the old walk (states 4 and 1) and ignores Start until then
+ async settled(on){let said=false;const t=Date.now();while(on()&&(state===4||state===1)&&Date.now()-t<40000){if(!said){said=true;note('waiting for the last walk to close, state '+state)}
+   resetting=true;live();if(Date.now()-seen>2500)tx('fff2',frame(0x51));await wait(400)}if(resetting){resetting=false;if(on()){await wait(500);live()}}return !!on()},
  set(k,r){if(cp.has('2ad9')&&r.tries>=(k==='spd'?5:3)){note('trying the standard way for '+k);return ftms.set(k,r)}
   const v=clamp(Math.min(Math.round(aim('spd')/unit),Math.floor(cap()/unit+.01)),1,255),b=frame(0x53,2,v,Math.round(aim('inc')/incu)),id=hex(b);if(id===lastSet.k&&Date.now()-lastSet.at<600)return;lastSet={k:id,at:Date.now(),v,i:b[4]};tx('fff2',b)},
  raw:code=>({char:'fff2',bytes:code===2?frame(0x53,10):frame(0x53,3)}),stop(code){lastSet.k='';txStop('fff2',this.raw(code).bytes)},
@@ -161,7 +167,7 @@ function regulate(){const now=Date.now();for(const k of['spd','inc']){const r=re
 let starting=false;
 async function startBelt(){const g=gen;starting=true;for(let i=0;i<12&&spd>.3;i++){const v=spd;await wait(1100);if(g!==gen)return;if(spd>=v-.05)break}
  if(g===gen&&belt&&cp&&spd<=.3)await drv.start();if(g===gen)starting=false}
-function beltStop(code){gen++;starting=false;queue=Promise.resolve();belt=false;if(!sim&&cp)drv.stop(code)}
+function beltStop(code){gen++;starting=resetting=false;queue=Promise.resolve();belt=false;if(!sim&&cp)drv.stop(code)}
 const gone=()=>{if(!cp)return;const v=spd;cp=null;spd=0;gen++;starting=false;note('disconnected');if(S&&!sim){S.lost=Date.now();S.lostMoving=belt&&v>.3;belt=false;S.paused=true;live()}status('Disconnected. Use the remote to control the belt.');toast(S?'Connection lost. Use the remote to stop. Reconnecting…':'Treadmill disconnected');dot();autoSoon(800)};
 const dot=()=>{const on=cp&&!auto.busy;$('dot').style.background=on?'var(--time)':'var(--mute)';$('connect').textContent=on?'Connected':'Connect';$('connect').disabled=!!on;drawQuick();drawChip()};
 
@@ -244,7 +250,7 @@ async function begin(what,preview){ // what: {q:quick walk}|{w:workout,s:steps}|
  document.body.classList.add('live-on');document.body.classList.remove('vid');document.body.classList.toggle('draw',S.draw);if(q?.zone&&!fresh())toast('No heart rate yet, so your incline stays as set.');$('calmart').innerHTML=a?scene(a.id):'';setVideo(!novid());if(ready&&!novid()&&!S.draw){player.loadVideoById(cur.id,12);player.playVideo()}wake();walkOn();live();countdown()}
 function countdown(){let n=3;$('num').textContent=n;$('count').hidden=false;clearInterval(timer);timer=setInterval(()=>{if(--n)return $('num').textContent=n;clearInterval(timer);$('count').hidden=true;go()},1000)}
 function go(){if(!S)return;stopUntil=0;if(!sim&&(!cp||auto.busy)){toast('Not connected yet.');S.paused=true;return live()}S.paused=false;S.moved=false;S.zero=false;belt=true;last=Date.now();for(const r of Object.values(reg)){r.ok=false;r.tries=0;r.seen=0;r.at=Date.now()}if(!sim)startBelt();play();live()}
-function pause(){if(!S)return;if(S.paused){if(!sim&&!cp)return toast('Still reconnecting. Use the remote if you need to stop.');return countdown()}beltStop(2);S.paused=true;S.zero=false;if(ready)player.pauseVideo();live()}
+function pause(){if(!S)return;if(S.paused){if(!sim&&!cp)return toast('Still reconnecting. Use the remote if you need to stop.');return countdown()}beltStop(2);S.paused=true;S.zero=false;S.pauseAt=Date.now();S.pv=spd;if(ready)player.pauseVideo();live()}
 function stopNow(){clearInterval(timer);$('count').hidden=true;beltStop(1);stopUntil=Date.now()+(S?.lost?60000:12000);if(S?.lost)toast('Stop the belt with the remote.');finish()}
 function applySeg(i){const x=S.segs[i];S.seg=i;S.rv=x.v;S.rh=x.h;S.rat=Date.now();setSpeed(x.v+S.adj,1);setIncline(x.h,1);if(i||S.secs>3)navigator.vibrate?.(120);say(`${x.n}. ${x.m<1?x.m*60+' seconds':x.m+(x.m===1?' minute':' minutes')} at ${reg.spd.t}. ${x.say||''}`)}
 function modeInfo(){ // title, sub, clock, progress, trail options
@@ -261,7 +267,7 @@ function modeInfo(){ // title, sub, clock, progress, trail options
  const k=Math.floor(S.km);return{title:'Free walk',sub:`${Math.max(1,Math.round((k+1-S.km)*1000))} m to kilometre ${k+1}`,clock:'',p:S.km-k,hs:[[1,1],[1,3],[1,2],[1,4],[1,2],[1,3],[1,1]],o,done:false}}
 const askUnit=()=>S&&!sim&&!S.paused&&!S.lost&&drv===urevo&&!store.get('unitok',0)&&S.secs>12&&raw>=8&&reg.spd.ok;
 function live(){if(!S||document.hidden)return;const m=modeInfo();
- document.body.classList.toggle('segs',!!S.segs||m.left!=null);$('ltitle').textContent=S.lost?'Reconnecting…':S.paused?'Paused':belt&&!S.moved?(cd?`Belt starts in ${cd}`:'Belt is starting…'):m.title;$('lsub').textContent=S.lost?'Use the remote if you need to stop':S.paused?'Your walk is waiting':belt&&!S.moved?'Everything counts from when it moves':S.segs&&!S.ready?'Getting up to speed, then this step begins':S.vote?`Chat votes: ${HILLS.map(([n],i)=>n+' '+tally(S.vote)[i]).join(', ')}`:m.sub;$('lclock').textContent=m.clock;trail($('ltrail'),m.hs,m.p,m.o);
+ document.body.classList.toggle('segs',!!S.segs||m.left!=null);$('ltitle').textContent=S.lost?'Reconnecting…':S.paused?'Paused':belt&&!S.moved?(resetting?'Getting ready…':cd?`Belt starts in ${cd}`:'Belt is starting…'):m.title;$('lsub').textContent=S.lost?'Use the remote if you need to stop':S.paused?'Your walk is waiting':belt&&!S.moved?(resetting?'The treadmill is still closing your last walk. It starts by itself in a few seconds':'Everything counts from when it moves'):S.segs&&!S.ready?'Getting up to speed, then this step begins':S.vote?`Chat votes: ${HILLS.map(([n],i)=>n+' '+tally(S.vote)[i]).join(', ')}`:m.sub;$('lclock').textContent=m.clock;trail($('ltrail'),m.hs,m.p,m.o);
  if(novid()){const c=S.segs||m.left!=null;$('calmnum').textContent=c?m.clock:clock(S.secs);$('calmsub').textContent=S.segs?'left in this step':c?'to go':'walking'}$('mtime').textContent=clock(S.secs);$('mkm').textContent=S.km.toFixed(2);$('mup').textContent=Math.round(S.up);$('mhrb').hidden=!hr.on;$('mhr').textContent=fresh()?hr.bpm:'--';$('lmet').classList.toggle('four',hr.on);
  $('dspd').textContent=reg.spd.t.toFixed(1);$('dspdt').textContent=belt&&Math.abs(spd-reg.spd.t)>.16?`belt ${spd.toFixed(1)}`:'km/h';$('dinc').textContent=reg.inc.t;$('dinct').textContent=belt&&!sim&&incSeen!=null&&Math.abs(incSeen-reg.inc.t)>=.6?`belt ${Math.round(incSeen)}%`:'% incline';$('askunit').hidden=!askUnit();if(askUnit()){$('ua').textContent=(raw*.1).toFixed(1);$('ub').textContent=(raw*MPH).toFixed(1)}$('pause').textContent=S.paused?'Resume':'Pause'}
 setInterval(tick,1000);
@@ -269,7 +275,7 @@ function tick(){const now=Date.now();if(now-last<450)return;const dt=Math.min(30
  if(!S&&cp&&now<stopUntil&&spd>.3&&spd>=stopSpd-.05&&now-stopAt>3000){stopAt=now;beltStop(1)}if(!S)stopSpd=spd;
  if(!S)return;
  if(sim)spd=belt?(Math.abs(spd-reg.spd.t)<.4?reg.spd.t:spd+Math.sign(reg.spd.t-spd)*.4):0;
- if(!belt){if(S.paused&&!sim){if(spd<.1)S.zero=true;else if(S.zero&&$('count').hidden){belt=true;S.paused=false;S.moved=true;play()}}return live()}
+ if(!belt){if(S.paused&&!sim){if(!S.zero&&cp&&S.pauseAt&&now-S.pauseAt>3000&&spd>.3&&spd>=S.pv-.05){S.pauseAt=now;note('pause had no effect, stopping instead');beltStop(1)}S.pv=spd;if(spd<.1)S.zero=true;else if(S.zero&&$('count').hidden){belt=true;S.paused=false;S.moved=true;play()}}return live()}
  if(starting&&!sim)return live();
  if(spd<.1){if(S.moved){S.still=(S.still||0)+dt;if(S.still>3){belt=false;S.paused=true;S.zero=true;S.still=0;if(ready)player.pauseVideo()}}return live()}
  S.still=0;if(!S.moved){S.moved=true;for(const k of['spd','inc']){Object.assign(reg[k],{ok:false,tries:0,seen:0,prev:null});push(k)}}
