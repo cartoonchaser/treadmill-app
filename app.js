@@ -554,5 +554,10 @@ $$('[data-age]').forEach(b=>b.onclick=()=>{const a=store.get('age',0);store.set(
 $('findform').onsubmit=e=>{e.preventDefault();find($('place').value)};$('openset').onclick=()=>$('settings').showModal();
 $('key').value=store.get('key','');$('key').onchange=()=>store.set('key',$('key').value.trim());$('voice').checked=store.get('voice',true);$('voice').onchange=()=>store.set('voice',$('voice').checked);
 $('copylog').onclick=()=>copyText(bt.join('\n')||'Nothing yet').then(()=>toast('Copied'),()=>toast("Couldn't copy. Select the text instead."));
+// the page can be up to ten minutes old, so ask the site which version is current
+const VER=+(document.querySelector('script[src*="app.js"]').src.match(/v=(\d+)/)?.[1]||0);let updAt=0;
+async function update(asked){if(S||joining||document.querySelector('dialog[open]:not(#settings)')||(!asked&&Date.now()-updAt<60000))return;updAt=Date.now();
+ try{const t=await(await fetch('index.html?t='+Date.now(),{cache:'no-store'})).text(),v=+(t.match(/app\.js\?v=(\d+)/)?.[1]||0);if(v>VER&&!S&&!joining&&!new URLSearchParams(location.search).has('v'+v)){if(cp)drop();return location.replace('./?v'+v)}if(asked)toast('You have the newest version')}catch{if(asked)toast("Couldn't check. Is the internet on?")}}
+$('upd').onclick=()=>update(true);document.addEventListener('visibilitychange',()=>{if(!document.hidden)update()});
 var cloud=null,cloudLive=null,drawBoard=()=>{};let boardBy='wx';$$('[data-b]').forEach(b=>b.onclick=()=>{boardBy=b.dataset.b;$$('[data-b]').forEach(x=>x.classList.toggle('on',x===b));drawBoard()}); // set by sync.js
-rescue();setVideo(!novid());dot();showTab('home');drawHealth();const showVer=()=>$('ver').textContent=`Trailpad 11, ${native?'Android app '+(appVer||'?')+(appVer<NEWEST?' (update needed)':''):'website'}`;showVer();if(native)ask('hello').then(v=>{appVer=v.version||1;showVer();healthCheck();autoSoon(400)},()=>{});
+setTimeout(update,1200);rescue();setVideo(!novid());dot();showTab('home');drawHealth();const showVer=()=>$('ver').textContent=`Trailpad ${VER}, ${native?'Android app '+(appVer||'?')+(appVer<NEWEST?' (update needed)':''):'website'}`;showVer();if(native)ask('hello').then(v=>{appVer=v.version||1;showVer();healthCheck();autoSoon(400)},()=>{});
