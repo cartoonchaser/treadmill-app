@@ -74,6 +74,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-l
 .lvl{width:60px;height:60px;flex:none;border-radius:50%;background:var(--tint);color:var(--on);display:grid;place-items:center;font-size:26px;font-weight:700}
 .spin{width:22px;height:22px;flex:none;border-radius:50%;border:3px solid var(--fill);border-top-color:var(--tint);animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(1turn)}}#bttips ul{margin:6px 0 0;padding-left:18px}#bttips li{margin:4px 0}#btlist{max-height:38vh;overflow:auto}
 #feel .btn{margin:0;padding:0 4px;font-size:15px;white-space:nowrap}
+#askunit{position:absolute;z-index:2;left:18px;right:18px;max-width:420px;margin:auto;top:calc(230px + env(safe-area-inset-top));background:#fff;color:#1c1c1e;border-radius:22px;padding:16px;text-align:center;font-weight:600}#askunit div{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 8px}#askunit button{min-height:58px;border-radius:16px;background:#ececf1;font-size:26px;font-weight:700}#askunit small{font-weight:400;color:#66666d}
 /* badge, goals, progress, drawing */
 main{position:relative}#chip{position:absolute;right:16px;top:calc(16px + env(safe-area-inset-top));display:flex;align-items:center;gap:7px;min-height:36px;padding:0 13px;border-radius:18px;background:var(--card);font-size:13px;font-weight:600;z-index:3}#chipd{width:9px;height:9px;border-radius:50%}#chiph{color:var(--red);padding-left:7px;border-left:1px solid var(--line)}.pulse{animation:pu 1s ease-in-out infinite alternate}@keyframes pu{to{opacity:.25}}
 #goals{display:flex;align-items:center;justify-content:space-between;gap:12px}#goals svg{width:136px;flex:none;fill:none;stroke-width:11;stroke-linecap:round;stroke-linejoin:round}.glist{display:grid;gap:9px}.glist b{font-size:22px;letter-spacing:-.02em}.glist .mute{font-size:14px}.glist .cat{font-size:14px}
@@ -152,10 +153,11 @@ body.vid #video{pointer-events:auto}body.vid :is(.shade,.ltop,.lbot .hideable){d
  <div class="ltop"><div><div id="ltitle"></div><div id="lsub"></div></div><div class="num" id="lclock"></div></div>
  <button id="eye" class="lbtn" aria-label="Show or hide controls"><svg class="i" width="24" height="24" viewBox="0 0 24 24"><use href="#i-eye"/></svg></button>
  <button id="vidbtn" class="lbtn" aria-label="Turn video on or off"><svg class="i" width="24" height="24" viewBox="0 0 24 24"><use id="vidic" href="#i-film"/></svg></button>
+ <div id="askunit" hidden><p>Which speed is on the treadmill now?</p><div><button id="ua" class="num"></button><button id="ub" class="num"></button></div><small>Asked once. The belt may then change to the speed you chose.</small></div>
  <div class="lbot"><div class="hideable"><div class="trail" id="ltrail"></div>
  <div class="lmet num" id="lmet"><div><b id="mtime">0:00</b><span>time</span></div><div><b id="mkm">0.00</b><span>km</span></div><div><b id="mup">0</b><span>m climbed</span></div><div id="mhrb" hidden><b id="mhr"></b><span>pulse</span></div></div>
  <div class="dials"><div class="dial"><button data-s="-.5" aria-label="Slower">−</button><div><b class="num" id="dspd">0.0</b><span id="dspdt">km/h</span></div><button data-s=".5" aria-label="Faster">+</button></div>
- <div class="dial incl"><button data-i="-1" aria-label="Incline down">−</button><div><b class="num" id="dinc">0</b><span>% incline</span></div><button data-i="1" aria-label="Incline up">+</button></div></div></div>
+ <div class="dial incl"><button data-i="-1" aria-label="Incline down">−</button><div><b class="num" id="dinc">0</b><span id="dinct">% incline</span></div><button data-i="1" aria-label="Incline up">+</button></div></div></div>
  <div class="lact"><button id="pause">Pause</button><button id="stop">Stop</button></div></div>
  <div id="count" hidden><div id="num">3</div><p style="font-size:20px;font-weight:600">The belt is about to move</p><p>Stand on the side rails, not the belt.</p><button class="btn" id="cancel" style="background:#fff;color:#1c1c1e">Cancel</button></div></div>
 
@@ -202,4 +204,4 @@ body.vid #video{pointer-events:auto}body.vid :is(.shade,.ltop,.lbot .hideable){d
 <symbol id="i-fam" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"/><path d="M2.5 20c0-7 13-7 13 0M16 5a3.4 3.4 0 010 6.500M18 14c2.500 1 3.500 3 3.500 6"/></symbol>
 <symbol id="i-film" viewBox="0 0 24 24"><rect x="2" y="6" width="13" height="12" rx="3"/><path d="M15 11l6-4v10l-6-4z"/></symbol><symbol id="i-nofilm" viewBox="0 0 24 24"><path d="M15 11l6-4v10l-6-4M15 15v0a3 3 0 01-3 3H5a3 3 0 01-3-3V9a3 3 0 013-3h1M10 6h2a3 3 0 013 3v2M3 3l18 18"/></symbol><symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20C2 13 3 5 8 5c2 0 3 1 4 3 1-2 2-3 4-3 5 0 6 8-4 15z"/></symbol><symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12c4-8 16-8 20 0-4 8-16 8-20 0z"/><circle cx="12" cy="12" r="3"/></symbol>
 </defs></svg>
-<script src="app.js?v=10"></script><script src="https://www.youtube.com/iframe_api"></script><script type="module" src="sync.js?v=10"></script></body></html>
+<script src="app.js?v=11"></script><script src="https://www.youtube.com/iframe_api"></script><script type="module" src="sync.js?v=11"></script></body></html>

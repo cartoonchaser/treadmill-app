@@ -94,12 +94,12 @@ async function txStop(c,b){for(let i=0;i<8&&cp;i++)try{note(`${c} > ${hex(b)} (s
 const ftms={n:'standard',
  async hello(){await tx('2ad9',[0]);return true},
  start(){tx('2ad9',[0]);tx('2ad9',[7])},
- set(k,r){tx('2ad9',[0]);if(k==='spd'&&r.tries%2===0)tx('2ad9',[7]);const n=Math.round(r.t*(k==='spd'?100:10));tx('2ad9',[k==='spd'?2:3,n&255,n>>8&255])},
+ set(k,r){tx('2ad9',[0]);if(k==='spd'&&r.tries===4)tx('2ad9',[7]);const n=Math.round(aim(k)*(k==='spd'?100:10));tx('2ad9',[k==='spd'?2:3,n&255,n>>8&255])},
  raw:code=>({char:'2ad9',bytes:[8,code]}),stop(code){txStop('2ad9',[8,code])}};
 
 // UREVO's own protocol. A message is 02, the body, a check byte and 03.
 const frame=(...b)=>[2,...b,(b.reduce((a,x)=>a+x,0)&255)^0x5a,3];
-const MPH=.1609344;let unit=store.get('unit',MPH),raw=0,seen=0,full=0,unitVote=0,waits=[],lastSet={k:'',at:0};
+const MPH=.1609344;let unit=store.get('unit',MPH),incu=store.get('incu',.1),rawInc=0,incStill=0,logged='',loggedAt=0,raw=0,seen=0,full=0,unitVote=0,waits=[],lastSet={k:'',at:0};
 const until=(test,ms)=>new Promise(ok=>{const w={test,ok};waits.push(w);setTimeout(()=>{waits=waits.filter(x=>x!==w);ok(null)},ms)});
 const talk=(c,b,test,ms=2500)=>{const w=until(test,ms);tx(c,b);return w};
 const urevo={n:'UREVO',
@@ -111,29 +111,44 @@ const urevo={n:'UREVO',
   await talk('fff2',frame(0x40,2),(c,b)=>c==='fff1'&&b[1]===0x40);if(!on())return;await wait(450);if(!on())return;
   const ok=await talk('fff2',GO,(c,b)=>c==='fff1'&&b[1]===0x53,4000);if(!on())return;tx('fff2',frame(0x50,2));if(ok||spd>.3)return;
   note('start was not confirmed');if(cp.has('2ad9')){note('trying the standard way');drv=ftms;ftms.start();walkOn()}else toast('The treadmill did not confirm the start. Try its remote.')},
- set(){const v=clamp(Math.min(Math.round(reg.spd.t/unit),Math.floor(cap()/unit+.01)),1,255),b=frame(0x53,2,v,Math.round(reg.inc.t*10)),k=hex(b);if(k===lastSet.k&&Date.now()-lastSet.at<600)return;lastSet={k,at:Date.now()};tx('fff2',b)},
+ set(){const v=clamp(Math.min(Math.round(aim('spd')/unit),Math.floor(cap()/unit+.01)),1,255),b=frame(0x53,2,v,Math.round(aim('inc')/incu)),k=hex(b);if(k===lastSet.k&&Date.now()-lastSet.at<600)return;lastSet={k,at:Date.now(),v,i:b[4]};tx('fff2',b)},
  raw:code=>({char:'fff2',bytes:code===2?frame(0x53,10):frame(0x53,3)}),stop(code){lastSet.k='';txStop('fff2',this.raw(code).bytes)},
  heard(b){if(b[0]!==2||b[1]!==0x51)return;seen=Date.now();
-  if(b.length>=25){const s=(b.slice(1,b.length-2).reduce((a,x)=>a+x,0)&255)^0x5a;if(s!==b[b.length-2])return note('unreadable status: '+hex(b));full=seen;raw=b[3];spd=raw*unit;incSeen=b[4]/10}
+  if(b.length>=25){const s=(b.slice(1,b.length-2).reduce((a,x)=>a+x,0)&255)^0x5a;if(s!==b[b.length-2])return note('unreadable status: '+hex(b));full=seen;raw=b[3];spd=raw*unit;readInc(b[4]);incSeen=b[4]*incu;const l=`belt says speed ${raw}, incline ${rawInc}, state ${b[2]}`;if(l!==logged&&seen-loggedAt>900){logged=l;loggedAt=seen;note(l)}}
   else if(seen-full>1500)spd=0}};
+// incline comes in tenths of a percent or in whole ones. Nothing rests at 0.1 to 0.9, so that means whole ones.
+function readInc(v){if(v!==rawInc){rawInc=v;incStill=Date.now()}else if(incu===.1&&v>0&&v<10&&Date.now()-incStill>3500)setIncu(1)}
+function setIncu(u){if(u===incu)return;incu=u;store.set('incu',u);lastSet.k='';Object.assign(reg.inc,{ok:false,tries:0,at:0});note('incline counts in '+(u===1?'whole percent':'tenths'))}
+function checkInc(k){if(k<1||rawInc<1||Date.now()-incStill<2500)return;const q=k/rawInc;if(Math.abs(q-.1)<.02)setIncu(.1);else if(Math.abs(q-1)<.15)setIncu(1)}
+// no readable status: compare what was asked with what the belt settles on
+let settled={k:0,n:0};
+function learn(k,i){if(i!=null)incSeen=i;settled=Math.abs(k-settled.k)<.05?{k,n:settled.n+1}:{k,n:0};if(!lastSet.v||settled.n<4||Date.now()-lastSet.at<4000||k<.8)return;
+ const q=k/lastSet.v,u=Math.abs(q-.1)<.008?.1:Math.abs(q-MPH)<.012?MPH:0;if(u&&u!==unit){unit=u;store.set('unit',u);store.set('unitok',1);lastSet={k:'',at:0};Object.assign(reg.spd,{ok:false,tries:0,at:0,seen:0});note('worked out from the belt: it counts in '+(u===.1?'km/h':'mph'))}
+ if(i>=1&&lastSet.i){const w=i/lastSet.i;if(Math.abs(w-1)<.1)setIncu(1);else if(Math.abs(w-.1)<.01)setIncu(.1)}}
 // the UREVO status counts in tenths of a mile or of a kilometre; the standard channel says which
-function checkUnit(k){if(raw<8||k<.5||Date.now()-full>1200)return;const r=k/raw,u=Math.abs(r-.1)<.012?.1:Math.abs(r-MPH)<.015?MPH:0;if(!u||u===unit){unitVote=0;return}if(++unitVote>2){unitVote=0;unit=u;store.set('unit',u);lastSet.k='';spd=raw*unit;Object.assign(reg.spd,{ok:false,tries:0,at:0});note('treadmill counts in '+(u===.1?'km/h':'mph'))}}
+function checkUnit(k){if(raw<8||k<.5||Date.now()-full>1200)return;const r=k/raw,u=Math.abs(r-.1)<.012?.1:Math.abs(r-MPH)<.015?MPH:0;if(!u){unitVote=0;return}if(u===unit){unitVote=Math.min(0,unitVote)-1;if(unitVote<-4&&!store.get('unitok',0))store.set('unitok',1);return}if(unitVote<0)unitVote=0;if(++unitVote>2){unitVote=0;unit=u;store.set('unitok',1);store.set('unit',u);lastSet.k='';spd=raw*unit;Object.assign(reg.spd,{ok:false,tries:0,at:0});note('treadmill counts in '+(u===.1?'km/h':'mph'))}}
 function heard(c,b){if(c==='2acd'){const v=new DataView(new Uint8Array(b).buffer),f=v.getUint16(0,true);let o=2,k=null;if(!(f&1)&&b.length>=4){k=v.getUint16(o,true)/100;o+=2}if(f&2)o+=2;if(f&4)o+=3;
-   if(drv===urevo){if(k!=null){checkUnit(k);if(Date.now()-full>4000)spd=k}}else{if(k!=null)spd=k;if(f&8&&b.length>=o+2)incSeen=v.getInt16(o,true)/10}return}
+   if(drv===urevo){if(f&8&&b.length>=o+2)checkInc(v.getInt16(o,true)/10);if(k!=null){checkUnit(k);if(Date.now()-full>4000){spd=k;learn(k,f&8&&b.length>=o+2?v.getInt16(o,true)/10:null)}}}else{if(k!=null)spd=k;if(f&8&&b.length>=o+2)incSeen=v.getInt16(o,true)/10}return}
  if(!(c==='fff1'&&b.length>=25))note(`${c} < ${hex(b)}`);if(c==='fff1')urevo.heard(b);
  waits=waits.filter(w=>{if(!w.test(c,b))return true;w.ok(b);return false})}
 setInterval(()=>{if(cp&&drv===urevo&&belt&&!sim&&spd>.3&&Date.now()-seen>2500)tx('fff2',frame(0x51))},2500);
 
-function push(k){const r=reg[k];r.at=Date.now();r.tries++;if(!sim&&cp)drv.set(k,r)}
-function setSpeed(v,quiet){const r=reg.spd;r.t=clamp(Math.round(v*10)/10,range.min,cap());r.ok=false;r.tries=0;if(belt&&spd>0)push('spd');if(!quiet)live()}
-function setIncline(v,quiet){const r=reg.inc;r.t=clamp(v,0,9);r.ok=false;r.tries=0;if(belt&&spd>0)push('inc');if(!quiet)live()}
-// keeps asking until the belt really is at the chosen speed
-function regulate(){for(const k of['spd','inc']){const r=reg[k],cur=k==='spd'?spd:incSeen;if(cur==null)continue;
-  const near=Math.abs(cur-r.t)<(k==='spd'?.16:.6),moving=Math.abs(cur-r.prev)>.04;r.prev=cur;
-  if(near){r.ok=true;continue}
-  if(r.ok){if(k==='spd'&&!moving&&Date.now()-r.at>4000&&cur>0)r.t=Math.round(cur*10)/10;continue} // changed on the remote: follow it
-  if(moving||Date.now()-r.at<2200)continue;
-  if(r.tries<(k==='spd'?9:4))push(k);else if(r.tries<90){r.tries=99;note(k+' not accepted, wanted '+r.t+', belt at '+cur);if(k==='spd')toast('The treadmill is ignoring speed changes. Use the remote, then copy the messages in Settings.')}}}
+// One loop keeps app and belt together. t is what we want, ok means the belt got there.
+const TOL={spd:.16,inc:.6},beltAt=k=>k==='spd'?spd:incSeen;
+// both values travel in one message, so a value changed on the remote must go along as it is now
+const aim=k=>{const r=reg[k],c=beltAt(k);return r.ok&&c!=null&&Math.abs(c-r.t)>=TOL[k]?(k==='spd'?c:Math.round(c)):r.t};
+function push(k){const r=reg[k];r.at=Date.now();r.gap=Infinity;r.tries++;if(!sim&&cp)drv.set(k,r)}
+function want(k,v,quiet){Object.assign(reg[k],{t:v,ok:false,tries:0,off:0,gap:Infinity,seen:0});if(belt&&spd>.3)push(k);if(!quiet)live()}
+const setSpeed=(v,quiet)=>want('spd',clamp(Math.round(v*10)/10,range.min,cap()),quiet),setIncline=(v,quiet)=>want('inc',clamp(Math.round(v),0,9),quiet);
+function regulate(){const now=Date.now();for(const k of['spd','inc']){const r=reg[k],cur=beltAt(k);if(cur==null){r.ok=true;continue}
+  const d=Math.abs(cur-r.t),still=Math.abs(cur-(r.prev??cur))<.05;r.prev=cur;
+  if(d<TOL[k]){r.ok=true;r.off=0;r.gap=Infinity;continue}
+  const take=()=>{const v=k==='spd'?Math.round(cur*10)/10:Math.round(cur),o=r.t;Object.assign(r,{t:v,ok:true,off:0});return v-o};
+  if(r.ok){if(!still||now-r.at<4000){r.off=0;continue}if((r.off=(r.off||0)+1)<3)continue;const c=take();if(k==='spd'&&S?.segs)S.adj+=c;note(`followed the remote: ${k} ${r.t}`);continue}
+  if(d<(r.gap??Infinity)-.04){r.gap=d;r.seen=now} // still on its way, the incline motor is slow
+  if(now-Math.max(r.at,r.seen||0)<(k==='spd'?3500:9000))continue;
+  if(r.tries<(k==='spd'?7:4)){push(k);continue}
+  note(`${k} not accepted, wanted ${r.t}, belt at ${cur}`);take();toast(`The treadmill stays at ${k==='spd'?r.t.toFixed(1)+' km/h':r.t+'% incline'}. Following it.`)}}
 function beltStop(code){gen++;queue=Promise.resolve();belt=false;if(!sim&&cp)drv.stop(code)}
 const gone=()=>{if(!cp)return;const v=spd;cp=null;spd=0;gen++;note('disconnected');if(S&&!sim){S.lost=Date.now();S.lostMoving=belt&&v>.3;belt=false;S.paused=true;live()}status('Disconnected. Use the remote to control the belt.');toast(S?'Connection lost. Use the remote to stop. Reconnecting…':'Treadmill disconnected');dot();autoSoon(800)};
 const dot=()=>{const on=cp&&!auto.busy;$('dot').style.background=on?'var(--time)':'var(--mute)';$('connect').textContent=on?'Connected':'Connect';$('connect').disabled=!!on;drawQuick();drawChip()};
@@ -216,7 +231,7 @@ async function begin(what,preview){ // what: {q:quick walk}|{w:workout,s:steps}|
  spd=sim?0:spd;reg.spd.t=clamp(segs?segs[0].v:a?.speed||q?.v||3.5,range.min,cap());reg.inc.t=segs?segs[0].h:a?.inc||q?.h||0;reg.spd.ok=reg.inc.ok=false;reg.spd.tries=reg.inc.tries=0;
  document.body.classList.add('live-on');document.body.classList.remove('vid');document.body.classList.toggle('draw',S.draw);if(q?.zone&&!fresh())toast('No heart rate yet, so your incline stays as set.');$('calmart').innerHTML=a?scene(a.id):'';setVideo(!novid());if(ready&&!novid()&&!S.draw){player.loadVideoById(cur.id,12);player.playVideo()}wake();walkOn();live();countdown()}
 function countdown(){let n=3;$('num').textContent=n;$('count').hidden=false;clearInterval(timer);timer=setInterval(()=>{if(--n)return $('num').textContent=n;clearInterval(timer);$('count').hidden=true;go()},1000)}
-function go(){if(!S)return;stopUntil=0;if(!sim&&(!cp||auto.busy)){toast('Not connected yet.');S.paused=true;return live()}S.paused=false;S.moved=false;S.zero=false;belt=true;last=Date.now();for(const r of Object.values(reg)){r.ok=false;r.tries=0;r.at=Date.now()}if(!sim)drv.start();play();live()}
+function go(){if(!S)return;stopUntil=0;if(!sim&&(!cp||auto.busy)){toast('Not connected yet.');S.paused=true;return live()}S.paused=false;S.moved=false;S.zero=false;belt=true;last=Date.now();for(const r of Object.values(reg)){r.ok=false;r.tries=0;r.seen=0;r.at=Date.now()}if(!sim)drv.start();play();live()}
 function pause(){if(!S)return;if(S.paused){if(!sim&&!cp)return toast('Still reconnecting. Use the remote if you need to stop.');return countdown()}beltStop(2);S.paused=true;S.zero=false;if(ready)player.pauseVideo();live()}
 function stopNow(){clearInterval(timer);$('count').hidden=true;beltStop(1);stopUntil=Date.now()+(S?.lost?60000:12000);if(S?.lost)toast('Stop the belt with the remote.');finish()}
 function applySeg(i){const x=S.segs[i];S.seg=i;S.rv=x.v;S.rh=x.h;S.rat=Date.now();setSpeed(x.v+S.adj,1);setIncline(x.h,1);if(i||S.secs>3)navigator.vibrate?.(120);say(`${x.n}. ${x.m<1?x.m*60+' seconds':x.m+(x.m===1?' minute':' minutes')} at ${reg.spd.t}. ${x.say||''}`)}
@@ -232,10 +247,11 @@ function modeInfo(){ // title, sub, clock, progress, trail options
  if(g==='summit'){o.up=1;o.marks=[.25,.5,.75];const h=S.base+S.up,nx=(Math.floor(h/150)+1)*150;return{title:'Summit expedition',sub:nx>=600?`${Math.ceil(600-h)} m to the summit`:`Camp ${nx/150} in ${Math.ceil(nx-h)} m`,clock:Math.floor(h)+' m',p:h/600,hs,o,done:h>=600}}
  const q=S.what.q;if(S.draw)return{title:'Drawing walk',sub:'',clock:'',p:0,hs:[[1,1]],o,done:false};if(q&&(q.kind==='time'||q.kind==='dist')){const t=q.kind==='time',left=t?q.min*60-S.secs:q.km-S.km;return{title:S.name,sub:t?`${(q.min/60*reg.spd.t).toFixed(1)} km at this pace`:`About ${Math.max(1,Math.round(left/Math.max(1,reg.spd.t)*60))} min left`,clock:t?clock(left):Math.max(0,left).toFixed(2)+' km',p:t?S.secs/q.min/60:S.km/q.km,hs:[[1,1],[1,3],[1,2],[1,4],[1,2],[1,3],[1,1]],o,left:t?left:left*1000,done:left<=0}}
  const k=Math.floor(S.km);return{title:'Free walk',sub:`${Math.max(1,Math.round((k+1-S.km)*1000))} m to kilometre ${k+1}`,clock:'',p:S.km-k,hs:[[1,1],[1,3],[1,2],[1,4],[1,2],[1,3],[1,1]],o,done:false}}
+const askUnit=()=>S&&!sim&&!S.paused&&!S.lost&&drv===urevo&&!store.get('unitok',0)&&S.secs>12&&raw>=8&&reg.spd.ok;
 function live(){if(!S||document.hidden)return;const m=modeInfo();
- document.body.classList.toggle('segs',!!S.segs||m.left!=null);$('ltitle').textContent=S.lost?'Reconnecting…':S.paused?'Paused':m.title;$('lsub').textContent=S.lost?'Use the remote if you need to stop':S.paused?'Your walk is waiting':S.vote?`Chat votes: ${HILLS.map(([n],i)=>n+' '+tally(S.vote)[i]).join(', ')}`:m.sub;$('lclock').textContent=m.clock;trail($('ltrail'),m.hs,m.p,m.o);
+ document.body.classList.toggle('segs',!!S.segs||m.left!=null);$('ltitle').textContent=S.lost?'Reconnecting…':S.paused?'Paused':belt&&!S.moved?'Belt is starting…':m.title;$('lsub').textContent=S.lost?'Use the remote if you need to stop':S.paused?'Your walk is waiting':belt&&!S.moved?'Everything counts from when it moves':S.segs&&!S.ready?'Getting up to speed, then this step begins':S.vote?`Chat votes: ${HILLS.map(([n],i)=>n+' '+tally(S.vote)[i]).join(', ')}`:m.sub;$('lclock').textContent=m.clock;trail($('ltrail'),m.hs,m.p,m.o);
  if(novid()){const c=S.segs||m.left!=null;$('calmnum').textContent=c?m.clock:clock(S.secs);$('calmsub').textContent=S.segs?'left in this step':c?'to go':'walking'}$('mtime').textContent=clock(S.secs);$('mkm').textContent=S.km.toFixed(2);$('mup').textContent=Math.round(S.up);$('mhrb').hidden=!hr.on;$('mhr').textContent=fresh()?hr.bpm:'--';$('lmet').classList.toggle('four',hr.on);
- $('dspd').textContent=reg.spd.t.toFixed(1);$('dspdt').textContent=belt&&Math.abs(spd-reg.spd.t)>.16?`now ${spd.toFixed(1)}`:'km/h';$('dinc').textContent=reg.inc.t;$('pause').textContent=S.paused?'Resume':'Pause'}
+ $('dspd').textContent=reg.spd.t.toFixed(1);$('dspdt').textContent=belt&&Math.abs(spd-reg.spd.t)>.16?`belt ${spd.toFixed(1)}`:'km/h';$('dinc').textContent=reg.inc.t;$('dinct').textContent=belt&&!sim&&incSeen!=null&&Math.abs(incSeen-reg.inc.t)>=.6?`belt ${Math.round(incSeen)}%`:'% incline';$('askunit').hidden=!askUnit();if(askUnit()){$('ua').textContent=(raw*.1).toFixed(1);$('ub').textContent=(raw*MPH).toFixed(1)}$('pause').textContent=S.paused?'Resume':'Pause'}
 setInterval(tick,1000);
 function tick(){const now=Date.now();if(now-last<450)return;const dt=Math.min(30,(now-last)/1000);last=now;if(!document.hidden)drawChip();if(S){keepWalk(now);moreTick(now)}
  if(!S&&cp&&now<stopUntil&&spd>.3&&spd>=stopSpd-.05&&now-stopAt>3000){stopAt=now;beltStop(1)}if(!S)stopSpd=spd;
@@ -243,8 +259,9 @@ function tick(){const now=Date.now();if(now-last<450)return;const dt=Math.min(30
  if(sim)spd=belt?(Math.abs(spd-reg.spd.t)<.4?reg.spd.t:spd+Math.sign(reg.spd.t-spd)*.4):0;
  if(!belt){if(S.paused&&!sim){if(spd<.1)S.zero=true;else if(S.zero&&$('count').hidden){belt=true;S.paused=false;S.moved=true;play()}}return live()}
  if(spd<.1){if(S.moved){S.still=(S.still||0)+dt;if(S.still>3){belt=false;S.paused=true;S.zero=true;S.still=0;if(ready)player.pauseVideo()}}return live()}
- S.still=0;if(!S.moved){S.moved=true;push('spd');push('inc')}
- S.secs+=dt;S.t+=dt;const dk=spd*dt/3600;S.km+=dk;S.up+=dk*1000*(incSeen!=null&&!sim?Math.max(0,incSeen):reg.inc.t)/100;
+ S.still=0;if(!S.moved){S.moved=true;for(const k of['spd','inc']){Object.assign(reg[k],{ok:false,tries:0,seen:0,prev:null});push(k)}}
+ if(!S.ready&&((reg.spd.ok&&reg.inc.ok)||S.secs>25))S.ready=true;
+ S.secs+=dt;if(S.ready)S.t+=dt;const dk=spd*dt/3600;S.km+=dk;S.up+=dk*1000*(incSeen!=null&&!sim?Math.max(0,incSeen):reg.inc.t)/100;
  const a=S.what.a?.id;
  if(a==='forage'){const n=Math.min(8,Math.floor(S.km*5));if(n>S.finds){S.finds=n;const f=FINDS[(n-1)%8];toast(`You found ${f}. +10 XP`);say('You found '+f)}}
  if(a==='ash'){S.gap+=(spd-ashSpeed(S.secs))*dt/3.6;S.gap=Math.min(S.gap,400);if(S.gap<=0){S.caught++;S.gap=90;toast('The ash caught you. New head start: 90 m');say('The ash caught you. Keep moving.')}}
@@ -254,7 +271,7 @@ function tick(){const now=Date.now();if(now-last<450)return;const dt=Math.min(30
  const sg=S.segs?.[m.i];if(sg?.v2!=null&&now-S.rat>6000){const v=Math.round((sg.v+(sg.v2-sg.v)*m.f)*10)/10,h=Math.round(sg.h+(sg.h2-sg.h)*m.f);if(Math.abs(v-S.rv)>=.2||(v===sg.v2&&v!==S.rv)){S.rv=v;S.rat=now;setSpeed(v+S.adj,1)}if(h!==S.rh){S.rh=h;S.rat=now;setIncline(h,1)}}
  if(m.left!=null&&!S.near&&m.left<(S.what.q.kind==='time'?30:40)){S.near=true;const t=S.what.q.kind==='time'?'30 seconds left. The belt will stop.':'Almost there. The belt will stop.';toast(t);say(t)}
  if(terr&&!['falls','summit'].includes(a)){const i=clamp(Math.floor(m.p*terr.length),0,terr.length-1);if(i!==S.ti){S.ti=i;setIncline(terr[i],1)}}
- if(!$('rec').checked&&!novid()&&!S.draw&&!S.what.q?.zone&&!S.hillEnd){const h=store.get('hills',{})[cur.id];if(h){const x=h.filter(q=>q[0]<=vtime()).pop();if(x&&x[1]!==reg.inc.t)setIncline(x[1],1)}}
+ if(!$('rec').checked&&!novid()&&!S.draw&&!S.what.q?.zone&&!S.hillEnd){const h=store.get('hills',{})[cur.id];if(h){const x=h.filter(q=>q[0]<=vtime()).pop();if(x&&x[0]!==S.hi){S.hi=x[0];setIncline(x[1],1)}}}
  if(ready&&player.setPlaybackRate){const r=spd>5.4?1.25:1;if(r!==S.rate)player.setPlaybackRate(S.rate=r)}
  regulate();live();if(m.done){S.done=true;stopNow()}}
 let stopAt=0,stopUntil=0,stopSpd=0; // repeat Stop for a few seconds if the belt is not slowing down
@@ -525,7 +542,7 @@ function showTab(t){$$('.tab').forEach(x=>x.classList.toggle('on',x.dataset.t===
 $$('[data-go]').forEach(b=>b.onclick=()=>showTab(b.dataset.go));
 const pickView=v=>{$$('[data-v]').forEach(x=>{x.classList.toggle('on',x.dataset.v===v);$(x.dataset.v).hidden=x.dataset.v!==v});drawExplore()};$$('[data-v]').forEach(b=>b.onclick=()=>pickView(b.dataset.v));
 document.addEventListener('click',e=>{if(e.target.matches('[data-close]')||(e.target.tagName==='DIALOG'&&e.target.id!=='builder'))e.target.closest('dialog').close()});
-$('connect').onclick=connect;$('unitbtn').onclick=()=>{unit=unit===.1?MPH:.1;store.set('unit',unit);lastSet.k='';$('unitbtn').textContent=unit===.1?'km/h':'mph';toast('Changed. Test it standing on the side rails.')};$('unitbtn').textContent=unit===.1?'km/h':'mph';$('demo').onclick=()=>begin({q:quick()},true);
+$('connect').onclick=connect;const useUnit=u=>{const c=u!==unit;unit=u;store.set('unit',u);store.set('unitok',1);lastSet.k='';$('unitbtn').textContent=u===.1?'km/h':'mph';if(c){spd=raw*u;Object.assign(reg.spd,{ok:false,tries:0,at:0,seen:0})}live()};$('ua').onclick=()=>useUnit(.1);$('ub').onclick=()=>useUnit(MPH);$('unitbtn').onclick=()=>{unit=unit===.1?MPH:.1;store.set('unit',unit);store.set('unitok',1);lastSet.k='';$('unitbtn').textContent=unit===.1?'km/h':'mph';toast('Changed. Test it standing on the side rails.')};$('unitbtn').textContent=unit===.1?'km/h':'mph';$('demo').onclick=()=>begin({q:quick()},true);
 $('pause').onclick=pause;$('stop').onclick=stopNow;$('cancel').onclick=()=>{clearInterval(timer);$('count').hidden=true;if(S.secs>0){S.paused=true;live()}else{S=null;sim=false;if(ready)player.pauseVideo();document.body.classList.remove('live-on');if(native)ask('walking',{on:false}).catch(()=>{})}};
 $('vidbtn').onclick=()=>setVideo(novid());$('vidset').onchange=()=>setVideo($('vidset').checked);
 $('eye').onclick=()=>{const on=document.body.classList.toggle('vid');if(on)toast('Video only. Tap the eye to bring controls back.')};
@@ -538,4 +555,4 @@ $('findform').onsubmit=e=>{e.preventDefault();find($('place').value)};$('openset
 $('key').value=store.get('key','');$('key').onchange=()=>store.set('key',$('key').value.trim());$('voice').checked=store.get('voice',true);$('voice').onchange=()=>store.set('voice',$('voice').checked);
 $('copylog').onclick=()=>copyText(bt.join('\n')||'Nothing yet').then(()=>toast('Copied'),()=>toast("Couldn't copy. Select the text instead."));
 var cloud=null,cloudLive=null,drawBoard=()=>{};let boardBy='wx';$$('[data-b]').forEach(b=>b.onclick=()=>{boardBy=b.dataset.b;$$('[data-b]').forEach(x=>x.classList.toggle('on',x===b));drawBoard()}); // set by sync.js
-rescue();setVideo(!novid());dot();showTab('home');drawHealth();const showVer=()=>$('ver').textContent=`Trailpad 10, ${native?'Android app '+(appVer||'?')+(appVer<NEWEST?' (update needed)':''):'website'}`;showVer();if(native)ask('hello').then(v=>{appVer=v.version||1;showVer();healthCheck();autoSoon(400)},()=>{});
+rescue();setVideo(!novid());dot();showTab('home');drawHealth();const showVer=()=>$('ver').textContent=`Trailpad 11, ${native?'Android app '+(appVer||'?')+(appVer<NEWEST?' (update needed)':''):'website'}`;showVer();if(native)ask('hello').then(v=>{appVer=v.version||1;showVer();healthCheck();autoSoon(400)},()=>{});
