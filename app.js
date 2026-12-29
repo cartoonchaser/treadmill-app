@@ -102,6 +102,11 @@ const frame=(...b)=>[2,...b,(b.reduce((a,x)=>a+x,0)&255)^0x5a,3];
 const MPH=.1609344;let unit=store.get('unit',MPH),incu=store.get('incu',.1),rawInc=0,incStill=0,logged='',loggedAt=0,state=0,cd=0,known=false,raw=0,seen=0,full=0,unitVote=0,waits=[],lastSet={k:'',at:0};
 const until=(test,ms)=>new Promise(ok=>{const w={test,ok};waits.push(w);setTimeout(()=>{waits=waits.filter(x=>x!==w);ok(null)},ms)});
 const talk=(c,b,test,ms=2500)=>{const w=until(test,ms);tx(c,b);return w};
+let stepAt=0;
+function countSteps(c){if(!S||sim||!S.moved){stepAt=state===3?0:c;return}const d=c>=stepAt?c-stepAt:c;stepAt=c;if(d<900)S.st=(S.st||0)+d;else note(`step count jumped by ${d}, skipped`)}
+// the counted steps, unless the counter clearly missed the walk. Then an estimate from the distance.
+const counted=w=>w.st>0&&w.st>w.km*600&&(w.km<.05||w.st<w.km*2800);
+const stepsIn=w=>counted(w)?w.st:Math.round(w.km*1350);
 const urevo={n:'UREVO',
  async hello(){if(!await talk('fff2',frame(0x51),(c,b)=>c==='fff1'&&b[1]===0x51))return false;
   const hill=await talk('fff2',frame(0x50,3),(c,b)=>c==='fff1'&&b[1]===0x50&&b[2]===3);if(hill?.length>=7&&hill[3])setIncu(hill[3]>20?.1:1);
@@ -123,7 +128,7 @@ const urevo={n:'UREVO',
  raw:code=>({char:'fff2',bytes:code===2?frame(0x53,10):frame(0x53,3)}),stop(code){lastSet.k='';txStop('fff2',this.raw(code).bytes)},
  heard(b){if(b[0]!==2||b[1]!==0x51)return;const n=b.length,sum8=(b.slice(1,n-2).reduce((a,x)=>a+x,0)&255)^0x5a;if(n<5||sum8!==b[n-2])return note('unreadable status: '+hex(b));
   seen=Date.now();state=b[2];cd=state===2?b[3]:0;
-  if(n>=12){full=seen;raw=b[3];readInc(b[4]);spd=raw*unit;incSeen=b[4]*incu}else{raw=0;spd=0}
+  if(n>=12){full=seen;raw=b[3];readInc(b[4]);if(n===19)countSteps(b[11]+b[12]*256);spd=raw*unit;incSeen=b[4]*incu}else{raw=0;spd=0;if(state===0||state===2)stepAt=0}
   const l=n>=12?`belt says speed ${raw}, incline ${b[4]}, state ${state}`:`belt says state ${state}${cd?', starts in '+cd:''}`;
   if(l!==logged||(n>=12&&seen-loggedAt>10000)){logged=l;loggedAt=seen;note(l+(n>=12?' | '+hex(b):''))}}};
 // max and min speed in the treadmill's own counting, next to the same limit in km/h from the standard channel
@@ -269,7 +274,7 @@ function modeInfo(){ // title, sub, clock, progress, trail options
 const askUnit=()=>S&&!sim&&!S.paused&&!S.lost&&drv===urevo&&!store.get('unitok',0)&&S.secs>12&&raw>=8&&reg.spd.ok;
 function live(){if(!S||document.hidden)return;const m=modeInfo();
  document.body.classList.toggle('segs',!!S.segs||m.left!=null);$('ltitle').textContent=S.lost?'Reconnecting…':S.paused?'Paused':belt&&!S.moved?(resetting?'Getting ready…':cd?`Belt starts in ${cd}`:'Belt is starting…'):m.title;$('lsub').textContent=S.lost?'Use the remote if you need to stop':S.paused?'Your walk is waiting':belt&&!S.moved?(resetting?'The treadmill is still closing your last walk. It starts by itself in a few seconds':'Everything counts from when it moves'):S.segs&&!S.ready?'Getting up to speed, then this step begins':S.vote?`Chat votes: ${HILLS.map(([n],i)=>n+' '+tally(S.vote)[i]).join(', ')}`:m.sub;$('lclock').textContent=m.clock;trail($('ltrail'),m.hs,m.p,m.o);
- if(novid()){const c=S.segs||m.left!=null;$('calmnum').textContent=c?m.clock:clock(S.secs);$('calmsub').textContent=S.segs?'left in this step':c?'to go':'walking'}$('mtime').textContent=clock(S.secs);$('mkm').textContent=S.km.toFixed(2);$('mup').textContent=Math.round(S.up);$('mhrb').hidden=!hr.on;$('mhr').textContent=fresh()?hr.bpm:'--';$('lmet').classList.toggle('four',hr.on);
+ if(novid()){const c=S.segs||m.left!=null;$('calmnum').textContent=c?m.clock:clock(S.secs);$('calmsub').textContent=S.segs?'left in this step':c?'to go':'walking'}$('mtime').textContent=clock(S.secs);$('mkm').textContent=S.km.toFixed(2);$('mup').textContent=Math.round(S.up);$('mst').textContent=stepsIn(S).toLocaleString('en');$('mupb').hidden=hr.on;$('mhrb').hidden=!hr.on;$('mhr').textContent=fresh()?hr.bpm:'--';
  $('dspd').textContent=reg.spd.t.toFixed(1);$('dspdt').textContent=belt&&Math.abs(spd-reg.spd.t)>.16?`belt ${spd.toFixed(1)}`:'km/h';$('dinc').textContent=reg.inc.t;$('dinct').textContent=belt&&!sim&&incSeen!=null&&Math.abs(incSeen-reg.inc.t)>=.6?`belt ${Math.round(incSeen)}%`:'% incline';$('askunit').hidden=!askUnit();if(askUnit()){$('ua').textContent=(raw*.1).toFixed(1);$('ub').textContent=(raw*MPH).toFixed(1)}$('pause').textContent=S.paused?'Resume':'Pause'}
 setInterval(tick,1000);
 function tick(){const now=Date.now();if(now-last<450)return;const dt=Math.min(30,(now-last)/1000);last=now;if(!document.hidden)drawChip();if(S){keepWalk(now);moreTick(now)}
@@ -311,7 +316,7 @@ function streak(){const days=new Set(logs().map(w=>dayKey(w.t))),d=new Date();le
 const dayOf=()=>logs().filter(w=>dayKey(w.t)===dayKey(Date.now()));
 const km=l=>sum(l,w=>+w.km),up=l=>sum(l,w=>w.up||0),mn=l=>sum(l,w=>w.m);
 /* ---------- finishing ---------- */
-function finish(){const s=S;S=null;stopAt=Date.now();if(ready)player.pauseVideo();document.body.classList.remove('live-on','vid','draw');if(native)ask('walking',{on:false}).catch(()=>{});store.set('live',null);chatOff();streamTick(Date.now(),true);window.speechSynthesis?.cancel();const pv=sim;sim=false;if(pv)spd=0;if(!s)return;
+function finish(){const s=S;S=null;if(s&&!sim)note(`steps: treadmill counted ${s.st||0}, distance suggests ${Math.round(s.km*1350)}`);stopAt=Date.now();if(ready)player.pauseVideo();document.body.classList.remove('live-on','vid','draw');if(native)ask('walking',{on:false}).catch(()=>{});store.set('live',null);chatOff();streamTick(Date.now(),true);window.speechSynthesis?.cancel();const pv=sim;sim=false;if(pv)spd=0;if(!s)return;
  if(!pv&&s.secs<60){toast('Under a minute, so it was not saved.');return refresh()}if(s.secs<3)return;
  const a=s.what.a,g=game(),m=Math.round(s.secs/60),stars=a&&s.done?a.stars(s):0,before=xpNow();
  const real=s.done&&!s.what.q,x=Math.round(m*10+s.up*2+(real?Math.min(100,m*5):0)+stars*30+s.finds*10);
@@ -322,7 +327,7 @@ function finish(){const s=S;S=null;stopAt=Date.now();if(ready)player.pauseVideo(
   saveGame(g);store.set('log',l.slice(0,2000));store.set('total',store.get('total',0)+s.km);cloud?.();if(native)healthPush().catch(e=>{note('health: '+e.message);toast("Couldn't save to Health Connect. It will try again next time.")})}
  const now=xpNow();refresh();
  $('sum').innerHTML=`<div class="in"><h1>${s.done?(a?`${esc(s.name)} complete`:s.what.q?'Goal reached':'Workout complete'):'Walk finished'}</h1><p class="mute">${pv?'This was a preview, so nothing was saved.':esc(s.name)}</p>${stars?`<p class="stars" style="font-size:34px" aria-label="${stars} of 3 stars">${'★'.repeat(stars)}${'☆'.repeat(3-stars)}</p>`:''}
- <div class="grid2 mt">${tile('time','time','Time',clock(s.secs),'')}${tile('dist','dist','Distance',s.km.toFixed(2),'km')}${tile('climb','climb','Climbed',Math.round(s.up),'m')}${tile('steps','steps','Steps',Math.round(s.km*1350).toLocaleString('en'),'est.')}${s.hDur>20?tile('red','heart','Average pulse',Math.round(s.hSum/s.hDur),'max '+s.hMax):''}${tile('climb','fire','Energy',kcal({s:s.secs,km:s.km,up:s.up}),'kcal est.')}</div>${s.planned?feelRow:''}
+ <div class="grid2 mt">${tile('time','time','Time',clock(s.secs),'')}${tile('dist','dist','Distance',s.km.toFixed(2),'km')}${tile('climb','climb','Climbed',Math.round(s.up),'m')}${tile('steps','steps','Steps',stepsIn(s).toLocaleString('en'),counted(s)?'counted':'est.')}${s.hDur>20?tile('red','heart','Average pulse',Math.round(s.hSum/s.hDur),'max '+s.hMax):''}${tile('climb','fire','Energy',kcal({s:s.secs,km:s.km,up:s.up}),'kcal est.')}</div>${s.planned?feelRow:''}
  <div class="card mt"><div class="row between"><h3>+${x} XP</h3><h3>Level ${now.n}</h3></div><div class="meter mt"><i style="width:${now.into/now.need*100}%"></i></div><p class="mute sm" style="margin-top:6px">${now.n>before.n?`<b style="color:var(--tint)">Level ${now.n} reached!</b>`:`${now.need-now.into} XP to level ${now.n+1}`}</p></div><button class="btn pri full" style="margin-top:16px" data-close>Done</button></div>`;
  $('sum').showModal();$('sum').scrollTop=0;if(s.planned)feelWire();if(!pv)say(s.done?s.what.q?'Goal reached. Well done.':'Well done. Workout complete.':'Walk saved.')}
 
@@ -332,12 +337,12 @@ const tile=(c,i,n,v,u)=>`<div class="card"><span class="cat" style="color:var(--
 let sel=6;
 // Samsung Health can take hours to hand steps to Health Connect. Until a walk shows up there, count it from the treadmill distance.
 // hb is what Health Connect said just before the walk, so it is never counted twice.
-function stepsOn(k,l){const w=l.filter(x=>dayKey(x.t)===k).sort((a,b)=>a.t-b.t),est=Math.round(km(w)*1350);if(!realSteps)return{n:est,add:0};
- const have=+(realSteps[k]||0),hb=w[0]?.hb,late=est>50&&(hb!=null?have-hb<est*.7:have<est*.7),n=late?(hb!=null?Math.max(have,hb+est):have+est):have;return{n,add:n-have}}
+function stepsOn(k,l){const w=l.filter(x=>dayKey(x.t)===k).sort((a,b)=>a.t-b.t),est=sum(w,stepsIn);if(!realSteps)return{n:est,add:0};
+ const have=+(realSteps[k]||0),hb=w[0]?.hb,late=est>50&&(hb!=null?w.every(counted)||have-hb<est*.7:have<est*.7),n=late?(hb!=null?Math.max(have,hb+est):have+est):have;return{n,add:n-have}}
 function refresh(){const l=logs(),g=game(),t=dayOf(),wk=l.filter(w=>w.t>=monday()),goal=store.get('goal',7);
  $('date').textContent=new Date().toLocaleDateString('en',{weekday:'long',day:'numeric',month:'long'});
  const d7=[...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);return{d,...stepsOn(dayKey(d),l)}}),mx=Math.max(2000,...d7.map(x=>x.n));
- $('stepsrc').textContent=!realSteps?'Estimated from treadmill distance':d7[sel].add?`${(d7[sel].n-d7[sel].add).toLocaleString('en')} from Health Connect, about ${d7[sel].add.toLocaleString('en')} from the treadmill`:'From Health Connect';$('csteps').textContent=d7[sel].n.toLocaleString('en');$('cday').textContent=sel===6?'Today':d7[sel].d.toLocaleDateString('en',{weekday:'long'});
+ $('stepsrc').textContent=!realSteps?'From your treadmill walks':d7[sel].add?`${(d7[sel].n-d7[sel].add).toLocaleString('en')} from Health Connect, ${d7[sel].add.toLocaleString('en')} from the treadmill`:'From Health Connect';$('csteps').textContent=d7[sel].n.toLocaleString('en');$('cday').textContent=sel===6?'Today':d7[sel].d.toLocaleDateString('en',{weekday:'long'});
  $('chart').innerHTML=d7.map((x,i)=>`<button class="${i===sel?'sel':''}" data-d="${i}" aria-label="${x.d.toLocaleDateString('en',{weekday:'long'})}, ${x.n} steps"><i style="height:${x.n/mx*96}px"></i>${x.d.toLocaleDateString('en',{weekday:'narrow'})}</button>`).join('');
  $$('#chart button').forEach(b=>b.onclick=()=>{sel=+b.dataset.d;refresh()});
  const n=streak();$('tiles').innerHTML=tile('dist','dist','Distance',km(t).toFixed(1),'km')+tile('climb','climb','Climbed',Math.round(up(t)),'m')+tile('nut','fire','Streak',n,n===1?'day':'days')+(()=>{const m=new Date();m.setDate(1);m.setHours(0,0,0,0);return`<button class="card" id="toprog" style="text-align:left"><span class="cat" style="color:var(--tint)">${ic('home')}This month</span><div class="big num" style="margin-top:8px">${km(l.filter(w=>w.t>=+m)).toFixed(1)}<small>km</small></div><span class="sm" style="color:var(--tint);font-weight:600">See progress</span></button>`})();$('toprog').onclick=openProgress;drawGoals(d7[6].n);drawPlans();$('oldapp').hidden=!(native&&appVer&&appVer<NEWEST);
@@ -494,7 +499,7 @@ const walkOn=()=>{if(native)ask('walking',{on:true,belt:!sim,title:S.name,text:'
 let noted=0,kept=0;
 function keepWalk(now){if(!S||sim)return;if(bg()&&now-noted>2500){noted=now;ask('notify',{title:S.lost?'Connection lost':S.paused?'Walk paused':S.name,text:S.lost?'Use the remote. Reconnecting…':`${clock(S.secs)}, ${S.km.toFixed(2)} km, ${spd.toFixed(1)} km/h`,paused:!!S.paused}).catch(()=>{})}
  if(now-kept>10000&&S.secs>=60){kept=now;store.set('live',entry(S,Math.round(S.secs*10/60+S.up*2)))}}
-const entry=(s,x)=>({t:Date.now(),m:Math.round(s.secs/60),km:+s.km.toFixed(2),up:Math.round(s.up),x,n:s.name,s:Math.round(s.secs),d:DEV,...(s.hDur>20&&{h:Math.round(s.hSum/s.hDur),hx:s.hMax}),...(s.hb!=null&&{hb:s.hb})});
+const entry=(s,x)=>({t:Date.now(),m:Math.round(s.secs/60),km:+s.km.toFixed(2),up:Math.round(s.up),x,n:s.name,s:Math.round(s.secs),d:DEV,...(s.hDur>20&&{h:Math.round(s.hSum/s.hDur),hx:s.hMax}),...(s.hb!=null&&{hb:s.hb}),...(s.st>0&&{st:s.st})});
 function rescue(){const w=store.get('live',null);if(!w)return;store.set('live',null);const l=logs();if(l.some(q=>Math.abs(q.t-w.t)<30000))return;store.set('log',[w,...l].sort((a,b)=>b.t-a.t).slice(0,2000));toast('Your last walk was cut off, so it was saved for you.')}
 
 /* ---------- heart rate ---------- */
@@ -587,7 +592,7 @@ function voteTick(now){if(!canVote()||S.paused)return;chatOn();const m=strm().ma
  if(!S.vote){if(!S.nextVote)S.nextVote=now+90000;if(now>S.nextVote&&!S.hillEnd&&chat?.readyState===1&&!(S.what.q.kind==='time'&&S.what.q.min*60-S.secs<240)){S.vote={by:{},end:now+40000};toast('Chat is voting on your next hill')}}
  else if(now>S.vote.end){const t=tally(S.vote),top=Math.max(...t);S.vote=null;S.nextVote=now+240000;if(!top)return toast('Nobody voted, so nothing changes');const i=t.indexOf(top),h=Math.min(m,HILLS[i][1](m));S.hillBack=reg.inc.t;S.hillEnd=now+120000;setIncline(h);S.won={n:HILLS[i][0],h,at:now};const x=`Chat picked ${HILLS[i][0].toLowerCase()}, ${h} percent, for two minutes`;toast(x);say(x)}}
 function streamTick(now,end){const s=strm();if(!s.on||!cloudLive||sim||!S&&!end)return;if(!end&&now-sent<4000)return;sent=now;
- const p=end?{on:false}:{on:true,name:S.name,v:+spd.toFixed(1),inc:reg.inc.t,km:+S.km.toFixed(2),secs:Math.round(S.secs),up:Math.round(S.up),steps:Math.round(S.km*1350),paused:!!S.paused,max:s.max,...(s.hr&&fresh()&&{hr:hr.bpm}),...(S.vote&&{vote:{left:Math.round((S.vote.end-now)/1000),n:HILLS.map(([n,f])=>`${n} ${f(s.max)}%`),c:tally(S.vote)}}),...(S.won&&now-S.won.at<15000&&{won:`${S.won.n} ${S.won.h}%`})};
+ const p=end?{on:false}:{on:true,name:S.name,v:+spd.toFixed(1),inc:reg.inc.t,km:+S.km.toFixed(2),secs:Math.round(S.secs),up:Math.round(S.up),steps:stepsIn(S),paused:!!S.paused,max:s.max,...(s.hr&&fresh()&&{hr:hr.bpm}),...(S.vote&&{vote:{left:Math.round((S.vote.end-now)/1000),n:HILLS.map(([n,f])=>`${n} ${f(s.max)}%`),c:tally(S.vote)}}),...(S.won&&now-S.won.at<15000&&{won:`${S.won.n} ${S.won.h}%`})};
  cloudLive(s.code||setStrm({}).code,p).then(()=>liveErr=0,e=>{note('overlay: '+e.message);if(++liveErr===2)toast('The overlay is blocked. Publish the new firestore.rules in Firebase.')})}
 
 /* everything that runs once a second during a walk */
