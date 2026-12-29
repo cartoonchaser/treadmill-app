@@ -10,14 +10,14 @@ async function start(){
   const app=initializeApp(config),auth=A.getAuth(app),db=F.getFirestore(app);
   let user,family,unsub,ready=false,later;
   const me=()=>F.doc(db,'users',user.uid),member=c=>F.doc(db,'families',c,'members',user.uid);
-  const KEYS=['log','total','done','goal','hills','game'];
+  const KEYS=['log','total','done','goal','hills','game','custom'];
   async function push(){
     if(!ready)return;
     const data={};KEYS.forEach(k=>data[k]=store.get(k,null));
     await F.setDoc(me(),{data:JSON.stringify(data),family:family||null});
     if(!family)return;
-    const log=data.log||[],today=log.filter(w=>dayKey(w.t)===dayKey(Date.now())),week=log.filter(w=>w.t>=monday()),lv=xpNow().n;
-    await F.setDoc(member(family),{name:user.displayName||'Walker',day:dayKey(Date.now()),km:km(today),min:mn(today),weekStart:dayKey(monday()),week:km(week),lv,last:today[0]?.n||''});
+    const log=data.log||[],today=log.filter(w=>dayKey(w.t)===dayKey(Date.now())),week=log.filter(w=>w.t>=monday()),L=xpNow();
+    await F.setDoc(member(family),{name:user.displayName||'Walker',day:dayKey(Date.now()),km:km(today),min:mn(today),weekStart:dayKey(monday()),week:km(week),wx:week.reduce((t,w)=>t+wxp(w),0),lv:L.n,lp:L.into/L.need,last:today[0]?.n||''});
   }
   const save=store.set;
   store.set=(k,v)=>{save(k,v);if(KEYS.includes(k)){clearTimeout(later);later=setTimeout(run(push),1200)}};
@@ -25,10 +25,13 @@ async function start(){
 
   function watch(){
     unsub?.();$('invite').hidden=!family;
-    if(!family){$('board').innerHTML='<div class="li mute">Start a family, or join one with a code.</div>';return}
+    if(!family){drawBoard=()=>{};$('board').innerHTML='<div class="li mute">Start a family, or join one with a code.</div>';return}
     unsub=F.onSnapshot(F.collection(db,'families',family,'members'),snap=>{
-      const list=snap.docs.map(d=>({id:d.id,...d.data()})).map(m=>({...m,w:m.weekStart===dayKey(monday())?+m.week:0})).sort((a,b)=>b.w-a.w),top=Math.max(1,list[0]?.w||0);
-      $('board').innerHTML=list.map((m,i)=>`<div class="li"><b class="num" style="width:20px">${i+1}</b><div class="grow"><h3>${esc(m.name)}${m.id===user.uid?' (you)':''} <span class="mute sm">${m.lv?'Level '+(+m.lv):''}</span></h3><div class="meter" style="margin:6px 0 4px"><i style="width:${m.w/top*100}%"></i></div><p class="mute sm">${m.day===dayKey(Date.now())&&m.min?`Today: ${(+m.km).toFixed(1)} km in ${+m.min} min${m.last?', '+esc(m.last):''}`:'No walk yet today'}</p></div><b class="num">${m.w.toFixed(1)} km</b></div>`).join('');
+      const now=dayKey(monday());
+      drawBoard=()=>{const k=boardBy,score=m=>k==='lv'?m.lv+m.lp:m[k],show=m=>k==='w'?m.w.toFixed(1)+' km':k==='wx'?Math.round(m.wx)+' XP':'Level '+m.lv;
+        const list=snap.docs.map(d=>({id:d.id,...d.data()})).map(m=>({...m,w:m.weekStart===now?+m.week||0:0,wx:m.weekStart===now?+m.wx||0:0,lv:+m.lv||1,lp:+m.lp||0})).sort((a,b)=>score(b)-score(a)),top=Math.max(.01,score(list[0]||{lv:1,lp:0,w:0,wx:0}));
+        $('board').innerHTML=list.map((m,i)=>`<div class="li"><b class="num" style="width:20px">${i+1}</b><div class="grow"><h3>${esc(m.name)}${m.id===user.uid?' (you)':''} <span class="mute sm">${k==='lv'?esc(title(m.lv)):'Level '+m.lv}</span></h3><div class="meter" style="margin:6px 0 4px"><i style="width:${score(m)/top*100}%"></i></div><p class="mute sm">${m.day===dayKey(Date.now())&&m.min?`Today: ${(+m.km).toFixed(1)} km in ${+m.min} min${m.last?', '+esc(m.last):''}`:'No walk yet today'}</p></div><b class="num" style="white-space:nowrap">${show(m)}</b></div>`).join('')};
+      drawBoard();
     },e=>msg(why(e)));
   }
   async function join(code){
@@ -52,6 +55,7 @@ async function start(){
     const snap=await F.getDoc(me()),c=snap.exists()?JSON.parse(snap.data().data):{};family=snap.data()?.family;
     const log=[...new Map([...(c.log||[]),...store.get('log',[])].map(w=>[w.t,w])).values()].sort((a,b)=>b.t-a.t).slice(0,2000);
     save('log',log);save('total',Math.max(c.total||0,store.get('total',0)));save('done',Math.max(c.done||0,store.get('done',0)));save('goal',c.goal||store.get('goal',7));save('hills',{...c.hills,...store.get('hills',{})});
+    const by={};for(const w of[...(c.custom||[]),...store.get('custom',[])])if(!by[w.id]||w.u>by[w.id].u)by[w.id]=w;save('custom',Object.values(by));
     const mine=store.get('game',null);if(c.game&&(!mine||(c.game.u||0)>(mine.u||0)))save('game',c.game);
     ready=true;await push();watch();refresh();msg(`Synced as ${u.displayName||u.email}`);
   }

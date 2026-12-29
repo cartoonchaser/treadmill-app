@@ -2,13 +2,16 @@ package io.github.cartoonchaser.trailpad
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.view.View
 import android.view.WindowManager
@@ -42,8 +45,14 @@ class MainActivity : ComponentActivity() {
     private var afterHealth: (() -> Unit)? = null
 
     private val askBluetooth = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        afterBluetooth?.invoke(result.values.all { it })
+        val next = afterBluetooth
         afterBluetooth = null
+        next?.invoke(result.isNotEmpty() && result.values.all { it })
+    }
+    private val turnOnBluetooth = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val next = afterBluetooth
+        afterBluetooth = null
+        next?.invoke(treadmill.enabled())
     }
     private val askHealth = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) {
         afterHealth?.invoke()
@@ -91,7 +100,10 @@ class MainActivity : ComponentActivity() {
             WebViewCompat.addWebMessageListener(web, "TrailpadNative", setOf(ORIGIN)) { _, message, _, isMainFrame, reply ->
                 if (isMainFrame) {
                     page = reply
-                    message.data?.let { handle(JSONObject(it), reply) }
+                    val request = message.data?.let { JSONObject(it) }
+                    if (request != null) runCatching { handle(request, reply) }.onFailure {
+                        reply.postMessage(JSONObject().put("id", request.optInt("id")).put("error", it.message ?: "Something went wrong").toString())
+                    }
                 }
             }
         }
@@ -105,11 +117,19 @@ class MainActivity : ComponentActivity() {
             reply.postMessage(JSONObject().put("id", id).put("value", value ?: JSONObject.NULL).put("error", error ?: JSONObject.NULL).toString())
         }
         when (m.optString("cmd")) {
-            "hello" -> done(JSONObject().put("version", 1).put("tv", packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)), null)
-            "connect" -> withBluetooth { ok -> if (ok) treadmill.connect(done) else done(null, "Allow Bluetooth for Trailpad in your phone's settings") }
+            "hello" -> done(JSONObject().put("version", 2).put("tv", packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)), null)
+            "scan" -> withBluetooth { problem -> if (problem == null) treadmill.scan(done) else done(null, problem) }
+            "scanStop" -> { treadmill.stopScan(); done(null, null) }
+            "open" -> treadmill.open(m.optString("device"), strings(m.optJSONArray("listen")), done)
+            "close" -> { treadmill.close(); done(null, null) }
+            "read" -> treadmill.read(m.optString("char"), done)
             "write" -> {
                 val list = m.optJSONArray("bytes") ?: JSONArray()
-                treadmill.write(ByteArray(list.length()) { list.getInt(it).toByte() }, done)
+                treadmill.write(m.optString("char", "2ad9"), ByteArray(list.length()) { list.getInt(it).toByte() }, m.optBoolean("first"), done)
+            }
+            "appSettings" -> {
+                runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))) }
+                done(null, null)
             }
             "walking" -> { walking(m.optBoolean("on")); done(null, null) }
             "say" -> { speech?.speak(m.optString("text"), TextToSpeech.QUEUE_FLUSH, null, "trailpad"); done(null, null) }
@@ -149,12 +169,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun withBluetooth(next: (Boolean) -> Unit) {
+    private fun strings(list: JSONArray?) = List(list?.length() ?: 0) { list!!.getString(it) }
+
+    /** Sorts out permission, the Bluetooth switch and, on older phones, location. Passes on what is wrong, or null. */
+    private fun withBluetooth(next: (String?) -> Unit) {
+        if (!treadmill.available()) return next("This device has no Bluetooth")
         val needed = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
         else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
-        if (needed.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) return next(true)
-        afterBluetooth = next
-        askBluetooth.launch(needed)
+        if (needed.any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }) {
+            afterBluetooth = { ok -> if (ok) withBluetooth(next) else next("NO_PERMISSION") }
+            askBluetooth.launch(needed)
+            return
+        }
+        if (!treadmill.enabled()) {
+            afterBluetooth = { ok -> if (ok) withBluetooth(next) else next("Bluetooth is off. Turn it on and try again") }
+            runCatching { turnOnBluetooth.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
+                .onFailure { afterBluetooth = null; next("Bluetooth is off. Turn it on and try again") }
+            return
+        }
+        if (Build.VERSION.SDK_INT in 28..30 && getSystemService(LocationManager::class.java)?.isLocationEnabled == false) {
+            return next("Turn on Location. This Android version needs it to search for Bluetooth devices")
+        }
+        next(null)
     }
 
     @Suppress("DEPRECATION")

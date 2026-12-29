@@ -13,3 +13,6 @@ The app adds Bluetooth, Health Connect (saves walks, reads steps) and speech. It
 
 ## Sign-in
 Firebase Authentication needs Email/Password enabled. Database rules are in `firestore.rules`.
+
+## Treadmill control
+`app.js` speaks two languages: UREVO's own (services FFF0 and FEE0) and the standard fitness one (1826). It picks by itself. The message format for UREVO was learned from the public research in qdomyos-zwift pull request 5643, and the code here is written separately.

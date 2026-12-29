@@ -33,7 +33,7 @@ button,input{font:inherit;color:inherit}button{border:0;background:none;cursor:p
 .li{display:flex;align-items:center;gap:12px;padding:12px 16px;min-height:60px;width:100%;text-align:left;position:relative}
 .li+.li::before{content:"";position:absolute;top:0;left:16px;right:0;height:1px;background:var(--line)}
 .li>.grow{flex:1;min-width:0}
-.mt{margin-top:12px}.row{display:flex;gap:10px;align-items:center}.between{justify-content:space-between}
+.row>.field{min-width:0;flex:1}p,h1,h3{overflow-wrap:anywhere}.mt{margin-top:12px}.row{display:flex;gap:10px;align-items:center}.between{justify-content:space-between}
 .cat{display:flex;align-items:center;gap:6px;font-weight:600;font-size:15px}.cat svg,.ic{width:18px;height:18px;flex:none}
 .big{font-size:30px;font-weight:700;letter-spacing:-.02em;line-height:1.15}.big small{font-size:16px;font-weight:500;color:var(--mute);letter-spacing:0;margin-left:3px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -59,16 +59,20 @@ svg.i{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-l
 .step{display:flex;align-items:center;gap:6px}.step button{width:44px;height:44px;border-radius:50%;background:var(--fill);font-size:24px;line-height:1;font-weight:500}.step b{min-width:74px;text-align:center;font-weight:600}
 #scenes .none{display:grid;place-items:center;background:#17352a;color:#fff}#scenes .none svg{width:40px;height:40px}
 .sw{appearance:none;width:52px;height:32px;border-radius:16px;background:var(--line);position:relative;margin:0;flex:none;cursor:pointer;transition:background .15s}.sw::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgb(0 0 0/.3);transition:left .15s}.sw:checked{background:var(--tint)}.sw:checked::after{left:23px}
-.icons{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.icons button{border-radius:12px;padding:4px;background:var(--fill)}.icons svg{width:100%;display:block}.icons .on{outline:3px solid var(--tint)}
-.sz{font-size:15px;font-weight:600;color:var(--mute);margin:18px 0 8px}.sz:first-child{margin-top:0}.snack .edit{color:var(--mute);font-size:13px;min-height:28px;text-decoration:underline}
+.sz{font-size:15px;font-weight:600;color:var(--mute);margin:18px 0 8px}.sz:first-child{margin-top:0}
 /* camp */
-.snacks{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.snack{background:var(--card);border-radius:18px;padding:12px 8px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:13px;line-height:1.3}
-.snack svg{width:64px;height:64px}.snack .pill{margin-top:auto;width:100%;padding:0 6px}.snack.locked svg{filter:grayscale(1);opacity:.35}
-#road{display:flex;overflow-x:auto;margin:0 -16px;padding:9px 16px 0;scrollbar-width:none}.rn{flex:none;width:92px;text-align:center;font-size:12px;line-height:1.3;position:relative;color:var(--mute)}
-.rn b{z-index:1;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;margin:0 auto 6px;background:var(--fill);color:var(--mute);position:relative;font-size:16px}
-.rn::before{content:"";position:absolute;top:18px;left:-46px;width:92px;height:4px;background:var(--fill)}.rn:first-child::before{display:none}
-.rn.got b,.rn.got::before{background:var(--tint);color:var(--on)}.rn.now{color:var(--ink);font-weight:600}.rn.now b{box-shadow:0 0 0 4px var(--bg),0 0 0 7px var(--tint)}
-.badges{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 8px;text-align:center;font-size:13px;line-height:1.3}.badges b{display:grid;place-items:center;width:60px;height:60px;margin:0 auto 6px;border-radius:50%;background:var(--fill);color:var(--mute);font-size:18px}.badges .got b{background:var(--nut);color:var(--card)}
+/* quick walk */
+.goal{display:flex;align-items:center;justify-content:space-between}.goal button{width:52px;height:52px;border-radius:50%;background:var(--fill);font-size:28px}.goal div{font-size:20px;font-weight:600;color:var(--mute)}.goal b{font-size:52px;line-height:1.1;letter-spacing:-.03em;color:var(--ink)}
+.chips{display:flex;gap:8px;overflow-x:auto;margin:10px 0 4px;scrollbar-width:none}.chips button{flex:1 0 auto;min-height:38px;padding:0 13px;border-radius:19px;background:var(--fill);font-size:15px;font-weight:600;white-space:nowrap}.chips .on{background:var(--tint);color:var(--on)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}.mini{display:flex;align-items:center;justify-content:space-between;background:var(--fill);border-radius:14px;margin-top:4px}.mini button{width:46px;height:48px;font-size:24px}.mini b{font-size:19px}.qstat:empty{display:none}.qstat{margin-top:10px;text-align:center}
+/* workout builder */
+.wk .tag{font-size:13px;font-weight:600;color:var(--tint)}#builder{height:94dvh;max-height:94dvh}.btop{position:sticky;top:0;z-index:2;box-shadow:0 6px 14px -8px rgb(0 0 0/.25)}
+.blk{background:var(--card);border-radius:16px;margin-bottom:8px}.bh{display:flex;align-items:center;gap:12px;width:100%;min-height:62px;padding:8px 14px;text-align:left}.bh .grow{flex:1;min-width:0}.bh .grow span{display:block}.bar{width:8px;border-radius:4px;background:var(--tint);flex:none}.bb{padding:4px 14px 14px}
+.sl{margin:10px 0}.sl button{width:44px;height:44px;border-radius:50%;background:var(--fill);font-size:22px;flex:none}input[type=range]{flex:1;min-width:0;height:40px;accent-color:var(--tint);margin:0}
+.set{border:2px solid var(--tint);border-radius:20px;padding:10px;margin-bottom:8px}.set>.row{padding:0 4px 8px}.set .blk{border-radius:12px}.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.tools button{min-height:42px;border-radius:12px;background:var(--fill);font-size:14px;font-weight:600}.tools button:disabled{opacity:.4}
+#bplace{font:inherit;color:inherit;background:var(--fill);border:0;border-radius:12px;min-height:44px;padding:0 10px;min-width:0;max-width:66%}
+.lvl{width:60px;height:60px;flex:none;border-radius:50%;background:var(--tint);color:var(--on);display:grid;place-items:center;font-size:26px;font-weight:700}
+.spin{width:22px;height:22px;flex:none;border-radius:50%;border:3px solid var(--fill);border-top-color:var(--tint);animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(1turn)}}#bttips ul{margin:6px 0 0;padding-left:18px}#bttips li{margin:4px 0}#btlist{max-height:38vh;overflow:auto}
 /* nav */
 nav{position:fixed;inset:auto 0 0;display:flex;justify-content:center;background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:blur(18px);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:5}
 nav button{flex:1;max-width:120px;min-height:48px;font-size:11px;font-weight:500;color:var(--mute)}nav svg{display:block;width:25px;height:25px;margin:0 auto 2px}nav .on{color:var(--tint)}
@@ -99,15 +103,15 @@ body.vid #video{pointer-events:auto}body.vid :is(.shade,.ltop,.lbot .hideable){d
 @media(orientation:landscape) and (max-height:900px) and (min-width:640px){#calm{padding:0 6vw 0 50vw;display:none;align-content:center}body.novid #calm{display:grid}.lbot{right:auto;width:min(440px,46vw);max-width:none}.shade.b{height:100%;background:linear-gradient(90deg,rgb(0 0 0/.8),transparent 60%)}}
 @media(orientation:landscape) and (max-height:460px){.ltop{left:auto;width:44vw}.lmet{margin:4px 0 8px}.dial button{height:46px}.lact button{min-height:48px}}
 @media(min-width:860px){main{max-width:920px}.wide{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}.wide>*{margin:0}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head><body>
 <main>
 <section class="tab on" data-t="home"><p class="mute sm" id="date"></p><h1>Summary</h1>
  <div class="card"><div class="row between"><span class="cat" style="color:var(--steps)"><svg class="i" viewBox="0 0 24 24"><use href="#i-steps"/></svg>Steps</span><span class="mute sm" id="cday">Today</span></div>
  <div class="big num" id="csteps">0</div><div id="chart"></div><p class="mute sm" style="margin-top:10px" id="stepsrc">Estimated from treadmill distance</p></div>
- <div class="grid2 mt" id="tiles"></div>
- <h2>Today's quests</h2><div class="list" id="quests"></div>
- <h2>This week</h2><div class="list" id="weekly"></div>
+ <h2>Quick walk</h2><div class="card quick"></div>
+ <div class="grid2" style="margin-top:28px" id="tiles"></div>
+ <h2>This week</h2><div class="card" id="weekly"></div>
  <h2>Health sync</h2><div class="list"><div class="li"><span style="color:var(--red)"><svg class="i ic" viewBox="0 0 24 24"><use href="#i-heart"/></svg></span><div class="grow"><h3>Health Connect</h3><p class="mute sm" id="hcs" role="status"></p></div><button class="pill" id="hcb"></button></div></div>
  <h2>Recent walks</h2><div class="list" id="log"></div></section>
 
@@ -115,25 +119,20 @@ body.vid #video{pointer-events:auto}body.vid :is(.shade,.ltop,.lbot .hideable){d
  <div class="list"><div class="li"><span class="ic" id="dot" style="width:10px;height:10px;border-radius:50%;background:var(--mute)"></span><div class="grow"><h3>Treadmill</h3><p class="mute sm" id="status" role="status">Not connected</p></div><button class="pill" id="connect">Connect</button></div></div>
  <h2>Pick your view</h2><div id="scenes"></div>
  <form class="row mt" id="findform"><input class="field" style="margin:0" id="place" placeholder="Search a place or paste a YouTube link" aria-label="Place or YouTube link"><button class="btn pri" style="flex:none">Find</button></form>
- <h2>Set your pace</h2><div class="list"><div class="li"><h3 class="grow">Start speed</h3><div class="step"><button data-st="-.5" aria-label="Lower start speed">−</button><b class="num" id="stval"></b><button data-st=".5" aria-label="Raise start speed">+</button></div></div>
- <button class="li" id="openset"><h3 class="grow">Voice, speed limit and more</h3><span class="mute">Settings</span></button></div>
- <button class="btn pri full" style="margin-top:20px" id="gofree">Start walk</button>
- <button class="btn full" id="demo">Preview without treadmill</button></section>
+ <h2>Quick walk</h2><div class="card quick"></div>
+ <div class="list mt"><button class="li" id="openset"><h3 class="grow">Voice, speed limit and more</h3><span class="mute">Settings</span></button></div>
+ <button class="btn full" id="demo" style="margin-top:12px">Preview without treadmill</button></section>
 
-<section class="tab" data-t="trails"><h1>Explore</h1><div class="seg"><button data-v="advs" class="on">Adventures</button><button data-v="works">Workouts</button></div>
- <div id="advs"></div><div id="works" hidden></div><p class="mute sm">You should be able to talk while walking. Stop if you feel pain, dizziness or chest discomfort.</p></section>
-
-<section class="tab" data-t="camp"><h1>Camp</h1><div class="card"><div class="row between"><div><h3 id="rank"></h3><p class="mute sm" id="xptext"></p></div><div style="text-align:right"><div class="big num" id="nuts" style="color:var(--nut)">0</div><p class="mute sm">acorns</p></div></div><div class="meter mt"><i id="xpbar"></i></div><p class="sm mt" id="active"></p></div>
- <div class="row between" style="margin:28px 0 10px"><h2 style="margin:0">Snack shelf</h2><button class="pill" id="addsnack">Add your own</button></div><div id="snacks"></div><p class="mute sm mt">Walk to earn acorns: one a minute, plus finds and quests. Eat a snack before a walk to use its boost.</p>
- <h2>Level road</h2><div id="road"></div>
- <h2>Badges</h2><div class="card badges" id="badges"></div></section>
+<section class="tab" data-t="trails"><h1>Workouts</h1><div class="seg"><button data-v="works" class="on">Workouts</button><button data-v="advs">Adventures</button></div>
+ <div id="works"></div><div id="advs" hidden></div><p class="mute sm">You should be able to talk while walking. Stop if you feel pain, dizziness or chest discomfort.</p></section>
 
 <section class="tab" data-t="family"><h1>Family</h1>
+ <div class="card row" style="gap:16px;margin-bottom:12px"><div class="lvl num" id="lvl"></div><div style="flex:1;min-width:0"><h3 id="rank"></h3><div class="meter" style="margin:8px 0 6px"><i id="xpbar"></i></div><p class="mute sm num" id="xptext"></p></div></div>
  <div class="card" id="auth"><h3>Sign in to walk together</h3><p class="mute sm" style="margin:4px 0 14px">Your walks sync between devices, and your family sees your week.</p>
  <form id="mailform"><input class="field" id="uname" autocomplete="name" placeholder="Your name (new accounts only)" aria-label="Your name"><input class="field" id="mail" type="email" autocomplete="email" placeholder="Email" aria-label="Email" required><input class="field" id="pass" type="password" autocomplete="current-password" placeholder="Password, 6 or more characters" aria-label="Password" minlength="6" required>
  <button class="btn pri full" id="mailin">Sign in</button></form><button class="btn full mt" id="mailup">Create account</button><button class="btn full" id="signin">Continue with Google</button><button class="pill mt" id="forgot" style="background:none;padding:0">Forgot password</button></div>
  <p class="sm mt" id="syncmsg" role="status">Loading sign-in…</p>
- <div id="fam" hidden><h2>This week</h2><div class="list" id="board"></div><button class="btn full mt" id="invite">Copy invite code</button>
+ <div id="fam" hidden><h2>Competition</h2><div class="seg" id="bseg" style="margin-bottom:10px"><button data-b="wx" class="on">XP this week</button><button data-b="w">Distance</button><button data-b="lv">Level</button></div><div class="list" id="board"></div><p class="mute sm" style="margin-top:8px">Walking earns 10 XP a minute, climbing 2 XP a metre, and finished workouts a bonus. Weekly scores restart on Monday.</p><button class="btn full mt" id="invite">Copy invite code</button>
  <h2>Join or start</h2><div class="card"><div class="row"><input class="field" style="margin:0" id="code" placeholder="Paste an invite code" aria-label="Invite code"><button class="btn pri" style="flex:none" id="join">Join</button></div><button class="btn full mt" id="create">Start a family</button></div>
  <button class="btn full mt" id="signout">Sign out</button></div></section>
 </main>
@@ -150,10 +149,17 @@ body.vid #video{pointer-events:auto}body.vid :is(.shade,.ltop,.lbot .hideable){d
  <div class="lact"><button id="pause">Pause</button><button id="stop">Stop</button></div></div>
  <div id="count" hidden><div id="num">3</div><p style="font-size:20px;font-weight:600">The belt is about to move</p><p>Stand on the side rails, not the belt.</p><button class="btn" id="cancel" style="background:#fff;color:#1c1c1e">Cancel</button></div></div>
 
+<dialog id="btdlg"><div class="in"><h1>Connect treadmill</h1><div class="row" style="min-height:44px"><span id="btspin" class="spin"></span><p id="btstat" role="status"></p></div>
+ <div class="list mt" id="btlist"></div><div class="card sm mt" id="bttips"><b>If it does not work</b><ul><li>Close the UREVO app completely. The treadmill talks to one app at a time.</li><li>Switch the treadmill off at the plug, wait ten seconds, switch it on.</li><li>Stand within two metres.</li></ul></div>
+ <div id="btacts" class="mt"></div><button class="btn full" data-close style="background:none">Cancel</button></div></dialog>
 <dialog id="sheet"></dialog><dialog id="sum"></dialog>
-<dialog id="snackdlg"><form class="in" id="snackform"><h1 id="sdt">Add a snack</h1><p class="mute">Something you like as a treat, on the shelf with the rest.</p>
- <input class="field mt" id="sname" maxlength="24" placeholder="Snack name" aria-label="Snack name" required style="background:var(--card)"><div class="seg" id="ssize" style="margin:4px 0 6px"></div><p class="mute sm" id="sinfo" style="margin-bottom:14px"></p><div class="icons" id="sicons"></div>
- <button class="btn pri full" style="margin-top:18px">Save snack</button><button type="button" class="btn full" id="sdel" style="color:var(--red)">Remove from shelf</button><button type="button" class="btn full" data-close style="background:none">Cancel</button></form></dialog>
+<dialog id="builder"><div class="in"><h1 id="btitle"></h1><input class="field mt" id="bname" maxlength="32" placeholder="Workout name" aria-label="Workout name" style="background:var(--card)">
+ <div class="card btop"><div class="trail" id="btrail"></div><div class="row between sm" style="margin-top:6px"><span class="num" id="btot"></span><b id="bdiff"></b></div><p class="sm" id="bwarn" style="color:var(--steps);margin-top:6px"></p></div>
+ <div id="btpl"><p class="sz" style="margin:16px 0 8px">Start from</p><div class="chips" id="btpls" style="margin:0"></div></div>
+ <div class="row between" style="margin:18px 0 8px"><p class="sz" style="margin:0">Steps</p><div class="row"><button type="button" class="pill" data-hard="-0.2">Easier</button><button type="button" class="pill" data-hard="0.2">Harder</button></div></div>
+ <div id="blocks"></div><div class="grid2 mt"><button type="button" class="btn" id="badd" style="background:var(--card)">Add step</button><button type="button" class="btn" id="bset" style="background:var(--card);margin:0">Add repeat set</button></div>
+ <label class="card row between mt"><span style="font-weight:600;flex:none">Scenery</span><select id="bplace"></select></label>
+ <button type="button" class="btn pri full" id="bsave" style="margin-top:18px">Save workout</button><button type="button" class="btn full" id="bdel" style="color:var(--red)">Delete workout</button><button type="button" class="btn full" id="bcancel" style="background:none">Cancel</button></div></dialog>
 <dialog id="settings"><div class="in"><h1>Settings</h1><div class="list mt">
  <div class="li"><div class="grow"><h3>Speed limit</h3><p class="mute sm">Raise the handlebar before going above 6.4</p></div><div class="step"><button data-cap="-.5" aria-label="Lower limit">−</button><b class="num" id="capval"></b><button data-cap=".5" aria-label="Raise limit">+</button></div></div>
  <div class="li"><div class="grow"><h3>Weekly goal</h3></div><div class="step"><button data-goal="-1" aria-label="Lower goal">−</button><b class="num" id="goalval"></b><button data-goal="1" aria-label="Raise goal">+</button></div></div>
@@ -161,7 +167,7 @@ body.vid #video{pointer-events:auto}body.vid :is(.shade,.ltop,.lbot .hideable){d
  <label class="li"><h3 class="grow">Voice coach</h3><input type="checkbox" class="sw" id="voice"></label>
  <label class="li"><div class="grow"><h3>Record hills</h3><p class="mute sm">Your incline changes are saved to the video and repeat next time</p></div><input type="checkbox" class="sw" id="rec"></label></div>
  <h2>Search any place</h2><input class="field" id="key" type="password" placeholder="YouTube API key" aria-label="YouTube API key" style="background:var(--card)"><p class="mute sm">Only needed for places that aren't built in. Stays on this device.</p>
- <h2>Treadmill messages</h2><pre class="card sm" id="btlog" style="max-height:160px;overflow:auto;margin:0;white-space:pre-wrap">Nothing yet</pre><button class="btn full mt" id="copylog">Copy messages</button><button class="btn pri full" data-close>Done</button></div></dialog>
+ <h2>Treadmill messages</h2><div class="list" style="margin-bottom:10px"><div class="li"><div class="grow"><h3>Treadmill counts in</h3><p class="mute sm">Worked out by itself. Change it only if speeds here and on the treadmill differ</p></div><button class="pill" id="unitbtn"></button></div></div><pre class="card sm" id="btlog" style="max-height:160px;overflow:auto;margin:0;white-space:pre-wrap">Nothing yet</pre><button class="btn full mt" id="copylog">Copy messages</button><button class="btn pri full" data-close>Done</button><p class="mute sm" id="ver" style="text-align:center;margin-top:12px"></p></div></dialog>
 <div id="toast" role="status"></div>
 
 <svg width="0" height="0" style="position:absolute"><defs>
@@ -169,7 +175,7 @@ body.vid #video{pointer-events:auto}body.vid :is(.shade,.ltop,.lbot .hideable){d
 <symbol id="i-dist" viewBox="0 0 24 24"><path d="M6 20c8 0 2-8 8-8s4-8 4-8M15 7l3-3 3 3"/></symbol><symbol id="i-time" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
 <symbol id="i-climb" viewBox="0 0 24 24"><path d="M2 20l7-13 4 7 2-3 7 9z"/></symbol><symbol id="i-fire" viewBox="0 0 24 24"><path d="M12 3c1 4 6 6 6 11a6 6 0 01-12 0c0-3 2-4 2-6 2 1 3 2 3 3 1-2 2-4 1-8z"/></symbol>
 <symbol id="i-home" viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></symbol><symbol id="i-walk" viewBox="0 0 24 24"><circle cx="13" cy="4" r="1.6"/><path d="M13 8l-3 5 4 3 1 5M10 13l-2 7M9 9l4-1 3 3h3"/></symbol>
-<symbol id="i-camp" viewBox="0 0 24 24"><path d="M12 4L2 20h20zM12 11l-4 9M12 11l4 9"/></symbol><symbol id="i-fam" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"/><path d="M2.5 20c0-7 13-7 13 0M16 5a3.4 3.4 0 010 6.500M18 14c2.500 1 3.500 3 3.500 6"/></symbol>
+<symbol id="i-fam" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"/><path d="M2.5 20c0-7 13-7 13 0M16 5a3.4 3.4 0 010 6.500M18 14c2.500 1 3.500 3 3.500 6"/></symbol>
 <symbol id="i-film" viewBox="0 0 24 24"><rect x="2" y="6" width="13" height="12" rx="3"/><path d="M15 11l6-4v10l-6-4z"/></symbol><symbol id="i-nofilm" viewBox="0 0 24 24"><path d="M15 11l6-4v10l-6-4M15 15v0a3 3 0 01-3 3H5a3 3 0 01-3-3V9a3 3 0 013-3h1M10 6h2a3 3 0 013 3v2M3 3l18 18"/></symbol><symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20C2 13 3 5 8 5c2 0 3 1 4 3 1-2 2-3 4-3 5 0 6 8-4 15z"/></symbol><symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12c4-8 16-8 20 0-4 8-16 8-20 0z"/><circle cx="12" cy="12" r="3"/></symbol>
 </defs></svg>
-<script src="app.js?v=6"></script><script src="https://www.youtube.com/iframe_api"></script><script type="module" src="sync.js?v=6"></script></body></html>
+<script src="app.js?v=9"></script><script src="https://www.youtube.com/iframe_api"></script><script type="module" src="sync.js?v=9"></script></body></html>

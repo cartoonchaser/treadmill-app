@@ -15,77 +15,108 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.ParcelUuid
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-/** Talks to the treadmill with the standard Bluetooth fitness service. Everything runs on the main thread. */
+/**
+ * A plain Bluetooth pipe: search, connect, listen, write. What the bytes mean is decided by the page (app.js),
+ * so support for a treadmill can be fixed without installing a new app. Everything runs on the main thread.
+ */
 @SuppressLint("MissingPermission")
 class Treadmill(private val context: Context, private val emit: (JSONObject) -> Unit) {
     private class Op(val run: (BluetoothGatt) -> Boolean, val done: (ByteArray?, String?) -> Unit)
 
     private val main = Handler(Looper.getMainLooper())
     private val ops = ArrayDeque<Op>()
+    private val chars = mutableMapOf<String, BluetoothGattCharacteristic>()
+    private val seen = mutableMapOf<String, String>()
     private var current: Op? = null
     private var gatt: BluetoothGatt? = null
-    private var control: BluetoothGattCharacteristic? = null
     private var pending: ((JSONObject?, String?) -> Unit)? = null
-    private var stopScan: (() -> Unit)? = null
+    private var wanted = emptyList<String>()
+    private var discovering = false
+    private var scanning: ScanCallback? = null
     private val slow = Runnable { finishOp(null, "The treadmill did not answer") }
     private val setupTimeout = Runnable { fail("The treadmill took too long to connect") }
+    private val scanEnd = Runnable { stopScan(); emit(JSONObject().put("ev", "scanEnd")) }
 
-    fun connect(done: (JSONObject?, String?) -> Unit) {
+    private fun adapter() = context.getSystemService(BluetoothManager::class.java)?.adapter
+    fun available() = adapter() != null
+    fun enabled() = adapter()?.isEnabled == true
+
+    fun scan(done: (JSONObject?, String?) -> Unit) {
+        stopScan()
         close()
-        pending = done
-        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
-        if (adapter == null) return fail("This device has no Bluetooth")
-        val scanner = adapter.bluetoothLeScanner
-        if (!adapter.isEnabled || scanner == null) return fail("Turn on Bluetooth and try again")
-        val callback = object : ScanCallback() {
+        seen.clear()
+        val scanner = adapter()?.bluetoothLeScanner ?: return done(null, "Bluetooth is off")
+        val listener = object : ScanCallback() {
             override fun onScanResult(type: Int, result: ScanResult) {
                 val name = result.scanRecord?.deviceName ?: result.device.name ?: ""
-                val fitness = result.scanRecord?.serviceUuids?.contains(ParcelUuid(SERVICE)) == true
-                if (name.uppercase().startsWith("URTM") || fitness) main.post {
-                    if (stopScan != null) {
-                        stopScan?.invoke()
-                        open(result.device)
-                    }
+                val services = result.scanRecord?.serviceUuids?.map { short(it.uuid) } ?: emptyList()
+                val id = result.device.address
+                main.post {
+                    if (scanning == null || seen[id] == name) return@post
+                    seen[id] = name
+                    emit(JSONObject().put("ev", "found").put("id", id).put("name", name).put("rssi", result.rssi).put("services", JSONArray(services)))
                 }
             }
-            override fun onScanFailed(code: Int) { main.post { fail("Bluetooth search failed ($code)") } }
+            override fun onScanFailed(code: Int) {
+                main.post { stopScan(); emit(JSONObject().put("ev", "scanEnd").put("error", "Bluetooth search failed ($code)")) }
+            }
         }
-        val giveUp = Runnable { fail("No treadmill found. Switch it on and close the UREVO app") }
-        stopScan = {
-            stopScan = null
-            main.removeCallbacks(giveUp)
-            runCatching { scanner.stopScan(callback) }
+        scanning = listener
+        val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+        val started = runCatching { scanner.startScan(null, settings, listener) }
+        if (started.isFailure) {
+            scanning = null
+            return done(null, "Couldn't search: ${started.exceptionOrNull()?.message}")
         }
-        scanner.startScan(null, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), callback)
-        main.postDelayed(giveUp, 12000)
+        main.postDelayed(scanEnd, 20000)
+        done(JSONObject(), null)
     }
 
-    private fun open(device: BluetoothDevice) {
+    fun stopScan() {
+        main.removeCallbacks(scanEnd)
+        val listener = scanning ?: return
+        scanning = null
+        runCatching { adapter()?.bluetoothLeScanner?.stopScan(listener) }
+    }
+
+    fun open(id: String, listenTo: List<String>, done: (JSONObject?, String?) -> Unit) {
+        stopScan()
+        close()
+        val device = runCatching { adapter()?.getRemoteDevice(id) }.getOrNull() ?: return done(null, "Search for the treadmill again")
+        pending = done
+        wanted = listenTo
+        discovering = false
         main.postDelayed(setupTimeout, 20000)
         gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
+        if (gatt == null) fail("Couldn't open Bluetooth")
     }
 
-    fun write(bytes: ByteArray, done: (JSONObject?, String?) -> Unit) {
-        val target = control ?: return done(null, "Not connected")
-        // Stop jumps ahead of anything still waiting.
+    fun write(char: String, bytes: ByteArray, first: Boolean, done: (JSONObject?, String?) -> Unit) {
+        val target = chars[char] ?: return done(null, "Not connected")
         val op = Op({ g -> send(g, target, bytes) }) { _, error -> done(if (error == null) JSONObject() else null, error) }
-        if (bytes.isNotEmpty() && bytes[0].toInt() == 8) ops.addFirst(op) else ops.addLast(op)
+        // Stop jumps ahead of anything still waiting.
+        if (first) ops.addFirst(op) else ops.addLast(op)
+        next()
+    }
+
+    fun read(char: String, done: (JSONObject?, String?) -> Unit) {
+        val target = chars[char] ?: return done(null, "Not available")
+        @Suppress("DEPRECATION")
+        ops.addLast(Op({ it.readCharacteristic(target) }) { value, error -> done(if (error == null) JSONObject().put("bytes", json(value)) else null, error) })
         next()
     }
 
     fun close() {
-        stopScan?.invoke()
         main.removeCallbacks(setupTimeout)
         main.removeCallbacks(slow)
         val waiting = listOfNotNull(current) + ops
         current = null
         ops.clear()
-        control = null
+        chars.clear()
         gatt?.let { g -> runCatching { g.disconnect() }; runCatching { g.close() } }
         gatt = null
         waiting.forEach { it.done(null, "Disconnected") }
@@ -104,7 +135,7 @@ class Treadmill(private val context: Context, private val emit: (JSONObject) -> 
         val op = ops.removeFirstOrNull() ?: return
         current = op
         main.postDelayed(slow, 3000)
-        if (!op.run(g)) finishOp(null, "Bluetooth was busy")
+        if (!runCatching { op.run(g) }.getOrDefault(false)) finishOp(null, "Bluetooth was busy")
     }
 
     private fun finishOp(value: ByteArray?, error: String?) {
@@ -126,32 +157,40 @@ class Treadmill(private val context: Context, private val emit: (JSONObject) -> 
     }
 
     @Suppress("DEPRECATION")
-    private fun subscribe(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray): Boolean {
+    private fun subscribe(g: BluetoothGatt, c: BluetoothGattCharacteristic): Boolean {
         g.setCharacteristicNotification(c, true)
         val d = c.getDescriptor(CONFIG) ?: return false
+        val value = if (c.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0) BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+        else BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
         if (Build.VERSION.SDK_INT >= 33) return g.writeDescriptor(d, value) == 0
         d.value = value
         return g.writeDescriptor(d)
     }
 
-    private fun setUp(g: BluetoothGatt) {
-        val service = g.getService(SERVICE)
-        val data = service?.getCharacteristic(DATA)
-        val point = service?.getCharacteristic(CONTROL)
-        if (data == null || point == null) return fail("This treadmill does not offer standard fitness control")
-        var range: ByteArray? = null
-        service.getCharacteristic(RANGE)?.let { r ->
-            @Suppress("DEPRECATION")
-            ops.addLast(Op({ it.readCharacteristic(r) }) { value, _ -> range = value })
+    private fun discover(g: BluetoothGatt) {
+        if (g !== gatt || discovering) return
+        discovering = true
+        if (!g.discoverServices()) fail("Couldn't read the treadmill's features")
+    }
+
+    private fun ready(g: BluetoothGatt) {
+        val found = JSONArray()
+        for (service in g.services) for (c in service.characteristics) {
+            chars.putIfAbsent(short(c.uuid), c)
+            found.put(short(service.uuid) + "/" + short(c.uuid))
         }
-        ops.addLast(Op({ subscribe(it, data, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) }) { _, error -> if (error != null) fail(error) })
-        ops.addLast(Op({ subscribe(it, point, BluetoothGattDescriptor.ENABLE_INDICATION_VALUE) }) { _, _ ->
+        val failed = JSONArray()
+        for (name in wanted) {
+            val c = chars[name] ?: continue
+            ops.addLast(Op({ subscribe(it, c) }) { _, error -> if (error != null) failed.put("$name: $error") })
+        }
+        // Runs after every subscription above, whether or not each one worked.
+        ops.addLast(Op({ main.post { finishOp(null, null) }; true }) { _, error ->
             val done = pending
-            if (done != null) {
+            if (done != null && error == null) {
                 pending = null
                 main.removeCallbacks(setupTimeout)
-                control = point
-                done(JSONObject().put("name", g.device.name ?: "treadmill").put("range", json(range)), null)
+                done(JSONObject().put("name", g.device.name ?: seen[g.device.address] ?: "").put("chars", found).put("failed", failed), null)
             }
         })
         next()
@@ -167,14 +206,17 @@ class Treadmill(private val context: Context, private val emit: (JSONObject) -> 
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, state: Int) {
             main.post {
                 if (g !== gatt) return@post
-                if (state == BluetoothProfile.STATE_CONNECTED) g.discoverServices()
-                else if (state == BluetoothProfile.STATE_DISCONNECTED) {
-                    if (pending != null) fail("Couldn't connect ($status). Close the UREVO app and try again")
+                if (state == BluetoothProfile.STATE_CONNECTED) {
+                    // Status messages are longer than the default packet, so ask for bigger ones first.
+                    if (!g.requestMtu(185)) discover(g) else main.postDelayed({ discover(g) }, 1500)
+                } else if (state == BluetoothProfile.STATE_DISCONNECTED) {
+                    if (pending != null) fail("The treadmill refused the connection ($status). Close the UREVO app, switch the treadmill off and on, and try again")
                     else { close(); emit(JSONObject().put("ev", "gone")) }
                 }
             }
         }
-        override fun onServicesDiscovered(g: BluetoothGatt, status: Int) { main.post { if (g === gatt) setUp(g) } }
+        override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) { main.post { discover(g) } }
+        override fun onServicesDiscovered(g: BluetoothGatt, status: Int) { main.post { if (g === gatt) ready(g) } }
         override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) = settle(g, null, status)
         override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) = settle(g, null, status)
         override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray, status: Int) = settle(g, value, status)
@@ -192,17 +234,16 @@ class Treadmill(private val context: Context, private val emit: (JSONObject) -> 
             main.post { if (g === gatt) finishOp(value, if (status == BluetoothGatt.GATT_SUCCESS) null else "Bluetooth error $status") }
         }
         private fun heard(c: BluetoothGattCharacteristic, value: ByteArray) {
-            val kind = when (c.uuid) { DATA -> "data"; CONTROL -> "reply"; else -> return }
-            main.post { emit(JSONObject().put("ev", kind).put("bytes", json(value))) }
+            main.post { emit(JSONObject().put("ev", "heard").put("char", short(c.uuid)).put("bytes", json(value))) }
         }
     }
 
     companion object {
-        private fun short(id: String) = UUID.fromString("0000$id-0000-1000-8000-00805f9b34fb")
-        val SERVICE: UUID = short("1826")
-        val DATA: UUID = short("2acd")
-        val CONTROL: UUID = short("2ad9")
-        val RANGE: UUID = short("2ad4")
-        val CONFIG: UUID = short("2902")
+        val CONFIG: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
+        /** Standard ids become four characters, such as 1826. Others stay whole. */
+        fun short(id: UUID): String {
+            val s = id.toString()
+            return if (s.startsWith("0000") && s.endsWith("-0000-1000-8000-00805f9b34fb")) s.substring(4, 8) else s
+        }
     }
 }
