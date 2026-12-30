@@ -228,8 +228,10 @@ let player,ready=false,cur={n:places[0].n,id:places[0].v[0]};
 window.onYouTubeIframeAPIReady=()=>player=new YT.Player('player',{videoId:cur.id,playerVars:{playsinline:1,rel:0,controls:0,modestbranding:1,iv_load_policy:3,disablekb:1,start:12},events:{
  onReady:()=>ready=true,onStateChange:e=>{if(e.data===0)player.seekTo(12)},onError:()=>{toast("That video can't play here. Switching view.");choose(places[Math.floor(Math.random()*places.length)])}}});
 function choose(pl,vid){cur={n:pl.n,id:vid||pl.v[Math.floor(Math.random()*pl.v.length)]};if(ready)document.body.classList.contains('live-on')&&!novid()?player.loadVideoById(cur.id,12):player.cueVideoById(cur.id,12);drawScenes()}
-const novid=()=>store.get('novid',false);
-function setVideo(on){store.set('novid',!on);document.body.classList.toggle('novid',!on);$('vidset').checked=on;$('vidic').setAttribute('href',on?'#i-nofilm':'#i-film');
+// walks start without video. The switch in Settings changes that; the other buttons only count for the walk at hand.
+let vidOn=store.get('vidstart',false);
+const novid=()=>!vidOn;
+function setVideo(on){vidOn=on;document.body.classList.toggle('novid',!on);$('vidic').setAttribute('href',on?'#i-nofilm':'#i-film');
  if(ready&&document.body.classList.contains('live-on')){if(on){if(player.getVideoData?.().video_id===cur.id)player.playVideo();else player.loadVideoById(cur.id,12);if(S?.paused)player.pauseVideo()}else player.pauseVideo()}drawScenes()}
 const play=()=>{if(ready&&!novid()&&!S?.draw&&!document.hidden)player.playVideo()};
 let found=[];
@@ -316,7 +318,7 @@ function streak(){const days=new Set(logs().map(w=>dayKey(w.t))),d=new Date();le
 const dayOf=()=>logs().filter(w=>dayKey(w.t)===dayKey(Date.now()));
 const km=l=>sum(l,w=>+w.km),up=l=>sum(l,w=>w.up||0),mn=l=>sum(l,w=>w.m);
 /* ---------- finishing ---------- */
-function finish(){const s=S;S=null;if(s&&!sim)note(`steps: treadmill counted ${s.st||0}, distance suggests ${Math.round(s.km*1350)}`);stopAt=Date.now();if(ready)player.pauseVideo();document.body.classList.remove('live-on','vid','draw');if(native)ask('walking',{on:false}).catch(()=>{});store.set('live',null);chatOff();streamTick(Date.now(),true);window.speechSynthesis?.cancel();const pv=sim;sim=false;if(pv)spd=0;if(!s)return;
+function finish(){const s=S;S=null;setTimeout(()=>{if(!S)setVideo(store.get('vidstart',false))},0);if(s&&!sim)note(`steps: treadmill counted ${s.st||0}, distance suggests ${Math.round(s.km*1350)}`);stopAt=Date.now();if(ready)player.pauseVideo();document.body.classList.remove('live-on','vid','draw');if(native)ask('walking',{on:false}).catch(()=>{});store.set('live',null);chatOff();streamTick(Date.now(),true);window.speechSynthesis?.cancel();const pv=sim;sim=false;if(pv)spd=0;if(!s)return;
  if(!pv&&s.secs<60){toast('Under a minute, so it was not saved.');return refresh()}if(s.secs<3)return;
  const a=s.what.a,g=game(),m=Math.round(s.secs/60),stars=a&&s.done?a.stars(s):0,before=xpNow();
  const real=s.done&&!s.what.q,x=Math.round(m*10+s.up*2+(real?Math.min(100,m*5):0)+stars*30+s.finds*10);
@@ -606,7 +608,7 @@ const pickView=v=>{$$('[data-v]').forEach(x=>{x.classList.toggle('on',x.dataset.
 document.addEventListener('click',e=>{if(e.target.matches('[data-close]')||(e.target.tagName==='DIALOG'&&e.target.id!=='builder'))e.target.closest('dialog').close()});
 $('connect').onclick=connect;const useUnit=u=>{const c=u!==unit;unit=u;store.set('unit',u);store.set('unitok',1);lastSet.k='';$('unitbtn').textContent=u===.1?'km/h':'mph';if(c){spd=raw*u;Object.assign(reg.spd,{ok:false,tries:0,at:0,seen:0})}live()};$('ua').onclick=()=>useUnit(.1);$('ub').onclick=()=>useUnit(MPH);$('unitbtn').onclick=()=>{unit=unit===.1?MPH:.1;store.set('unit',unit);store.set('unitok',1);lastSet.k='';$('unitbtn').textContent=unit===.1?'km/h':'mph';toast('Changed. Test it standing on the side rails.')};$('unitbtn').textContent=unit===.1?'km/h':'mph';$('demo').onclick=()=>begin({q:quick()},true);
 $('pause').onclick=pause;$('stop').onclick=stopNow;$('cancel').onclick=()=>{clearInterval(timer);$('count').hidden=true;if(S.secs>0){S.paused=true;live()}else{S=null;sim=false;if(ready)player.pauseVideo();document.body.classList.remove('live-on');if(native)ask('walking',{on:false}).catch(()=>{})}};
-$('vidbtn').onclick=()=>setVideo(novid());$('vidset').onchange=()=>setVideo($('vidset').checked);
+$('vidbtn').onclick=()=>setVideo(novid());$('vidset').checked=store.get('vidstart',false);$('vidset').onchange=()=>{store.set('vidstart',$('vidset').checked);setVideo($('vidset').checked)};
 $('eye').onclick=()=>{const on=document.body.classList.toggle('vid');if(on)toast('Video only. Tap the eye to bring controls back.')};
 $$('#live [data-s]').forEach(b=>b.onclick=()=>{const d=+b.dataset.s*(S?.draw?.4:1),o=reg.spd.t;setSpeed(o+d);if(S?.segs)S.adj+=reg.spd.t-o;if(reg.spd.t===o&&d>0)toast(`Your limit is ${cap()} km/h. Change it in Settings.`)});
 $$('#live [data-i]').forEach(b=>b.onclick=()=>{if(S)S.hillEnd=0;if(S)S.zat=Date.now();setIncline(reg.inc.t+ +b.dataset.i);if($('rec').checked&&!novid()){const h=store.get('hills',{}),t=vtime();h[cur.id]=[...(h[cur.id]||[]).filter(p=>p[0]<t),[t,reg.inc.t]];store.set('hills',h)}});
